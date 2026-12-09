@@ -140,6 +140,7 @@ class TerminalView @JvmOverloads constructor(
         removeCallbacks(syncUpdateTimeoutRunnable)
         stopCursorBlink()
         hideActionPopup()
+        jumpPillPressed = false
         isSelecting = false
         session?.setFocused(false)
         session?.onRedraw = null
@@ -360,11 +361,15 @@ class TerminalView @JvmOverloads constructor(
 
     private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val jumpPillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val jumpPillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private val jumpArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        typeface = Typeface.MONOSPACE
         textAlign = Paint.Align.CENTER
     }
     private val jumpPillRect = RectF()
+    private var jumpPillPressed = false
 
     private var actionPopup: PopupWindow? = null
     private val pinHandlePath = Path()
@@ -908,12 +913,24 @@ class TerminalView @JvmOverloads constructor(
         scrollThumbPaint.color = Chrome.withAlpha(p.accent, 150)
         canvas.drawRoundRect(width - 5 * d, thumbTop, width - 2 * d, thumbTop + thumbHeight, 1.5f * d, 1.5f * d, scrollThumbPaint)
 
-        val pillWidth = 46 * d
-        val pillHeight = 36 * d
+        val pillWidth = 48 * d
+        val pillHeight = 40 * d
+        val pillRadius = 8 * d
         jumpPillRect.set(width - pillWidth - 14 * d, height - pillHeight - 14 * d, width - 14 * d, height - 14 * d)
-        jumpPillPaint.color = Chrome.withAlpha(p.accent, 235)
-        canvas.drawRoundRect(jumpPillRect, pillHeight / 2, pillHeight / 2, jumpPillPaint)
-        jumpArrowPaint.color = p.onAccent
+
+        jumpPillPaint.color = if (jumpPillPressed) p.raisedHigh else p.raised
+        canvas.drawRoundRect(jumpPillRect, pillRadius, pillRadius, jumpPillPaint)
+
+        jumpPillBorderPaint.color = p.outline
+        jumpPillBorderPaint.strokeWidth = max(1f, d)
+        val inset = jumpPillBorderPaint.strokeWidth / 2f
+        canvas.drawRoundRect(
+            jumpPillRect.left + inset, jumpPillRect.top + inset,
+            jumpPillRect.right - inset, jumpPillRect.bottom - inset,
+            pillRadius, pillRadius, jumpPillBorderPaint
+        )
+
+        jumpArrowPaint.color = p.text
         jumpArrowPaint.textSize = 18 * d
         canvas.drawText("↓", jumpPillRect.centerX(), jumpPillRect.centerY() + 6.5f * d, jumpArrowPaint)
     }
@@ -1147,6 +1164,8 @@ class TerminalView @JvmOverloads constructor(
                 downX = event.x
                 downY = event.y
                 isEdgeDrag = event.x <= edgeSlop
+                jumpPillPressed = scrollOffset > 0 && !jumpPillRect.isEmpty && jumpPillRect.contains(event.x, event.y)
+                if (jumpPillPressed) invalidate()
                 if (isEdgeDrag) {
                     parent?.requestDisallowInterceptTouchEvent(false)
                 }
@@ -1162,12 +1181,17 @@ class TerminalView @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasJumpPill = jumpPillPressed
+                if (wasJumpPill) {
+                    jumpPillPressed = false
+                    invalidate()
+                }
                 val wasEdgeDrag = isEdgeDrag
                 isEdgeDrag = false
                 val dx = kotlin.math.abs(event.x - downX)
                 val dy = kotlin.math.abs(event.y - downY)
                 val slop = 24 * density
-                if (!wasEdgeDrag && dx < slop && dy < slop) {
+                if (!wasEdgeDrag && !wasJumpPill && dx < slop && dy < slop) {
                     requestFocus()
                     showKeyboard()
                 }
@@ -1365,10 +1389,15 @@ class TerminalView @JvmOverloads constructor(
         val hairline = density.toInt().coerceAtLeast(1)
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             val pad = (4 * density).toInt()
             setPadding(pad, pad, pad, pad)
-            background = Chrome.rounded(p.raised, 14 * density, p.outline, hairline)
-            elevation = 8f * density
+            background = Chrome.rounded(p.raised, 8 * density, p.outline, hairline)
+        }
+
+        fun divider() = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(hairline, (24 * density).toInt())
+            setBackgroundColor(p.outline)
         }
 
         val createButton = { label: Int, onClick: () -> Unit ->
@@ -1376,20 +1405,22 @@ class TerminalView @JvmOverloads constructor(
                 setText(label)
                 setTextColor(p.text)
                 textSize = 14f
-                typeface = Typeface.DEFAULT_BOLD
-                val hPad = (14 * density).toInt()
-                val vPad = (10 * density).toInt()
+                typeface = Typeface.DEFAULT
+                val hPad = (16 * density).toInt()
+                val vPad = (12 * density).toInt()
                 setPadding(hPad, vPad, hPad, vPad)
                 minHeight = (48 * density).toInt()
                 minimumHeight = (48 * density).toInt()
-                background = Chrome.ripple(Chrome.rounded(p.raised, 10 * density), Chrome.withAlpha(p.accent, 70), 10 * density)
+                background = Chrome.flatPressable(p.raised, p.raisedHigh)
                 setOnClickListener { onClick() }
             }
         }
 
-        layout.addView(createButton(android.R.string.copy) { copySelectionToClipboard() })
-        layout.addView(createButton(android.R.string.paste) { pasteFromClipboard() })
-        layout.addView(createButton(android.R.string.selectAll) { selectAllText() })
+        layout.addView(createButton(R.string.action_copy) { copySelectionToClipboard() })
+        layout.addView(divider())
+        layout.addView(createButton(R.string.action_paste) { pasteFromClipboard() })
+        layout.addView(divider())
+        layout.addView(createButton(R.string.action_select_all) { selectAllText() })
 
         val popup = PopupWindow(layout, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
             isOutsideTouchable = false
@@ -1901,7 +1932,7 @@ class TerminalView @JvmOverloads constructor(
 
     @Suppress("DEPRECATION")
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN
 
         val mimeTypes = arrayOf(

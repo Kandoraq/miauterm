@@ -1,10 +1,8 @@
 package salu.Kandoraq.miauterm.view
 
-import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -115,7 +113,4 @@ object Chrome {
 
     fun flatPressable(normalColor: Int, pressedColor: Int): StateListDrawable =
         pressable(ColorDrawable(normalColor), ColorDrawable(pressedColor))
-
-    fun ripple(content: Drawable, rippleColor: Int, radiusPx: Float): RippleDrawable =
-        RippleDrawable(ColorStateList.valueOf(rippleColor), content, rounded(WHITE, radiusPx))
 }
