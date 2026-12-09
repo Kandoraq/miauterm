@@ -178,7 +178,7 @@ The app command service must be active for `miauterm-cmd` commands to reach Andr
 
 ## Build from source
 
-GitHub Actions runs unit tests, Android lint, and the three debug builds on every push to `main`. A manual workflow run with a release tag also builds and signs the three release APKs, verifies every package, and publishes the APKs with checksums and mapping files. The workflow uses Java 21, Gradle 9.9.3, Android Gradle plugin 9.5.3, Kotlin 2.5.0, Android SDK platform 36, NDK 26.1.10909125, and CMake 3.22.1.
+GitHub Actions runs unit tests, Android lint, and the three debug builds on every push to `main`. A manual workflow run with a release tag also builds and signs the three release APKs, verifies every package, and publishes the APKs with checksums and mapping files. The workflow uses Java 21, Gradle 9.9.3, Android Gradle plugin 9.5.3, Kotlin 2.5.0, Android SDK platform 37, NDK 26.1.10909125, and CMake 3.22.1.
 
 The prebuilt PRoot binaries, Debian archives, and port mapping libraries are committed, so a normal build needs Java 21 and the Android SDK. To assemble a debug APK:
 

@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "salu.Kandoraq.Miauterm.engine"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = "26.1.10909125"
 
     defaultConfig {

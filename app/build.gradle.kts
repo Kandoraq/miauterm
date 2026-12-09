@@ -19,7 +19,7 @@ fun sha256(file: JavaFile): String = MessageDigest.getInstance("SHA-256")
 
 android {
     namespace = "salu.Kandoraq.Miauterm"
-    compileSdk = 36
+    compileSdk = 37
 
     ndkVersion = "26.1.10909125"
 
