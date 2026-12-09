@@ -7,6 +7,7 @@ import salu.Kandoraq.miauterm.emulator.TerminalEmulator
 import salu.Kandoraq.miauterm.pty.PtyProcess
 import salu.Kandoraq.miauterm.runtime.DebianRuntime
 import salu.Kandoraq.miauterm.runtime.Environment
+import salu.Kandoraq.miauterm.runtime.GuestArch
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -106,7 +107,6 @@ class TerminalSession(
                     runCatching { DebianRuntime.verifyRootfs(root) }
                     shellPath = DebianRuntime.shellPathForSession(root)
                 }
-                val launcher = File(context.filesDir, "proot/launcher.sh")
                 val account = requestedAccountName?.let { DebianRuntime.accountByName(root, it) }
                     ?: if (requestedAccountName == null) DebianRuntime.selectedAccount(context, root)
                     else throw IllegalArgumentException("Linux account '$requestedAccountName' is not available")
@@ -148,15 +148,11 @@ class TerminalSession(
                         }
                         return
                     }
-                    val detail = "No valid executable ARM64 Debian shell was found under ${root.absolutePath}. " +
+                    val detail = "No valid executable ${GuestArch.current.displayName} Debian shell was found under ${root.absolutePath}. " +
                         "Shell check: $probe"
                     throw IllegalStateException(detail)
                 }
 
-                val prootShell = DebianRuntime.shellCommand(context)
-                check(launcher.isFile && launcher.canExecute()) {
-                    "PRoot launcher could not be created at ${launcher.absolutePath}."
-                }
                 val requestedDirectory = startDirectory
                     ?.takeIf { it.startsWith(root.absolutePath) }
                     ?.removePrefix(root.absolutePath)
@@ -170,8 +166,12 @@ class TerminalSession(
                         requestedDirectory == home || requestedDirectory.startsWith("$home/")
                     }
                 ) account.home else requestedDirectory
-                shell = prootShell
-                args = DebianRuntime.shellArguments(context, guestDirectory, failsafeMode, account)
+                val launch = DebianRuntime.launchCommand(
+                    context,
+                    DebianRuntime.shellArguments(context, guestDirectory, failsafeMode, account)
+                )
+                shell = launch.command
+                args = launch.arguments
                 ptyEnv = DebianRuntime.environment(context, failsafeMode, root, account)
                 cwd = rootCwd
             }

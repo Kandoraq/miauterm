@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "salu.Kandoraq.Miauterm.engine"
-    compileSdk = 34
+    compileSdk = 36
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
-        minSdk = 24
-        ndk { abiFilters += listOf("arm64-v8a") }
+        minSdk = 29
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild {
             cmake {
                 arguments("-DANDROID_STL=none")

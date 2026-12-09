@@ -11,14 +11,14 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [24], shadows = [ShadowJavaFilesOs::class])
-class Api24CompatibilityTest {
+@Config(sdk = [29], shadows = [ShadowJavaFilesOs::class])
+class FileCompatibilityTest {
 
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
     @Test
-    fun installsAndVerifiesFileOnApi24() {
+    fun installsAndVerifiesFile() {
         val file = File(temporaryFolder.root, "bin/tool")
         assertTrue(FileInstaller.install(file, "payload", 493))
         assertEquals("payload", file.readText())
@@ -27,7 +27,7 @@ class Api24CompatibilityTest {
     }
 
     @Test
-    fun detectsSymlinkWithoutNioOnApi24() {
+    fun createsAndReadsASymlink() {
         val target = File(temporaryFolder.root, "target")
         target.writeText("x")
         val link = File(temporaryFolder.root, "link")

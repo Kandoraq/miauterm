@@ -1,5 +1,6 @@
 package salu.Kandoraq.miauterm.session
 
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -34,14 +35,15 @@ class SessionAdapter(
             if (isActive) p.raised else p.bar,
             p.raisedHigh
         )
-        binding.sessionLabelText.setTextColor(p.text)
+        binding.sessionCursor.visibility = if (isActive) View.VISIBLE else View.INVISIBLE
+        binding.sessionCursor.setBackgroundColor(p.accent)
+        binding.sessionLabelText.setTextColor(if (isActive) p.text else p.textDim)
 
         binding.btnSessionClose.visibility = View.VISIBLE
-        binding.btnSessionClose.setTextColor(android.content.res.ColorStateList(
+        binding.btnSessionClose.imageTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
-            intArrayOf(p.danger, p.textDim)
-        ))
-        binding.btnSessionClose.background = null
+            intArrayOf(p.danger, p.textFaint)
+        )
         binding.btnSessionClose.setOnClickListener {
             val pos = holder.bindingAdapterPosition
             if (pos != RecyclerView.NO_POSITION) {

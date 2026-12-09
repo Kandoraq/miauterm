@@ -5,8 +5,13 @@ import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
 import android.view.MenuItem
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.appbar.MaterialToolbar
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -16,6 +21,7 @@ import salu.Kandoraq.miauterm.runtime.DebianBackup
 import salu.Kandoraq.miauterm.runtime.DebianOperationRunner
 import salu.Kandoraq.miauterm.runtime.DebianRuntime
 import salu.Kandoraq.miauterm.runtime.Environment
+import salu.Kandoraq.miauterm.runtime.GuestArch
 import salu.Kandoraq.miauterm.service.MiautermService
 import salu.Kandoraq.miauterm.view.ExtraKeysConfig
 import salu.Kandoraq.miauterm.view.ExtraKeysLayout
@@ -43,14 +49,36 @@ class SettingsActivity : AppCompatActivity() {
     internal val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { confirmRestore(it) }
     }
+    internal val notificationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+
+    internal fun requestNotificationPermissionIfNeeded() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        notificationPermissionRequest.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(getColor(R.color.miauterm_bar)),
+            navigationBarStyle = SystemBarStyle.dark(getColor(R.color.miauterm_bar))
+        )
         setContentView(R.layout.activity_settings)
 
+        val toolbar = findViewById<MaterialToolbar>(R.id.settingsToolbar)
+        setSupportActionBar(toolbar)
         val container = findViewById<android.view.View>(R.id.settings_container)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
-            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+        ViewCompat.setOnApplyWindowInsetsListener(toolbar) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, bars.top, bars.right, 0)
+            insets
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(bars.left, 0, bars.right, bars.bottom)
             insets
         }
@@ -63,19 +91,14 @@ class SettingsActivity : AppCompatActivity() {
         val p = salu.Kandoraq.miauterm.view.Chrome.palette
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(p.bg))
         findViewById<android.view.View>(R.id.settings_root).setBackgroundColor(p.bg)
-        supportActionBar?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(p.bar))
-        supportActionBar?.title = android.text.SpannableString(getString(R.string.settings_title)).apply {
-            setSpan(android.text.style.ForegroundColorSpan(p.text), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+        toolbar.setBackgroundColor(p.bar)
+        toolbar.setTitleTextColor(p.text)
 
         androidx.appcompat.content.res.AppCompatResources.getDrawable(this, R.drawable.ic_arrow_back)?.let {
             supportActionBar?.setHomeAsUpIndicator(it.mutate().apply { setTint(p.text) })
         }
-        window.statusBarColor = p.bar
-        window.navigationBarColor = p.bar
-        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightStatusBars = !p.dark
-        controller.isAppearanceLightNavigationBars = !p.dark
+        val barStyle = if (p.dark) SystemBarStyle.dark(p.bar) else SystemBarStyle.light(p.bar, p.bar)
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 
         if (savedInstanceState == null) {
             supportFragmentManager
@@ -445,7 +468,7 @@ class SettingsActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val content = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding((22 * density).toInt(), (20 * density).toInt(), (22 * density).toInt(), (4 * density).toInt())
+            setPadding((24 * density).toInt(), (20 * density).toInt(), (24 * density).toInt(), (4 * density).toInt())
             setBackgroundColor(palette.bg)
             addView(android.widget.LinearLayout(this@SettingsActivity).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
@@ -462,8 +485,8 @@ class SettingsActivity : AppCompatActivity() {
                     addView(android.widget.TextView(this@SettingsActivity).apply {
                         text = getString(R.string.app_name)
                         setTextColor(palette.text)
-                        textSize = 20f
-                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        textSize = 18f
+                        setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL))
                     })
                     addView(android.widget.TextView(this@SettingsActivity).apply {
                         text = getString(R.string.about_version, version)
@@ -474,11 +497,12 @@ class SettingsActivity : AppCompatActivity() {
                 })
             }, android.widget.LinearLayout.LayoutParams(-1, -2))
             addView(android.widget.TextView(this@SettingsActivity).apply {
-                text = getString(R.string.about_description) + "\n\n" + getString(R.string.about_fork) + "\n\n" + getString(R.string.about_codename)
+                text = getString(R.string.about_description, GuestArch.current.displayName) + "\n\n" +
+                    getString(R.string.about_fork) + "\n\n" + getString(R.string.about_codename)
                 setTextColor(palette.textDim)
                 textSize = 14f
                 setLineSpacing((2 * density), 1f)
-                setPadding(0, (18 * density).toInt(), 0, (12 * density).toInt())
+                setPadding(0, (20 * density).toInt(), 0, (12 * density).toInt())
             })
             addAboutLink(this, getString(R.string.about_repository_link), "https://github.com/Kandoraq/miauterm", palette.accent, density)
             addAboutLink(this, getString(R.string.about_releases_link), "https://github.com/Kandoraq/miauterm/releases", palette.accent, density)
@@ -505,7 +529,7 @@ class SettingsActivity : AppCompatActivity() {
             textSize = 14f
             isClickable = true
             isFocusable = true
-            setPadding(0, (9 * density).toInt(), 0, (9 * density).toInt())
+            setPadding(0, (12 * density).toInt(), 0, (12 * density).toInt())
             setOnClickListener {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
@@ -619,13 +643,22 @@ class SettingsActivity : AppCompatActivity() {
 
         private fun openStoragePermissionSettings(enableSharingOnReturn: Boolean = false) {
             val context = requireContext()
-            val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", context.packageName, null)
+            val packageUri = Uri.fromParts("package", context.packageName, null)
+            val intents = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                listOf(
+                    Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri),
+                    Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+                )
+            } else {
+                listOf(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
             }
-            runCatching {
-                startActivity(intent)
+            val opened = intents.any { intent ->
+                runCatching { startActivity(intent) }.isSuccess
+            }
+            if (opened) {
                 enableSharingWhenReturningFromSystemSettings = enableSharingOnReturn
-            }.onFailure {
+            } else {
                 enableSharingWhenReturningFromSystemSettings = false
                 android.widget.Toast.makeText(context, R.string.storage_permission_open_failed, android.widget.Toast.LENGTH_LONG).show()
             }
@@ -787,16 +820,16 @@ class SettingsActivity : AppCompatActivity() {
                     val requested = newValue as Boolean
                     val currentlyAllowed = hasSharedFolderPermission()
                     if (requested && !currentlyAllowed) {
-                        sharedFolderPermissionRequest.launch(
-                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                                arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
-                            } else {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                            openStoragePermissionSettings(enableSharingOnReturn = true)
+                        } else {
+                            sharedFolderPermissionRequest.launch(
                                 arrayOf(
                                     android.Manifest.permission.READ_EXTERNAL_STORAGE,
                                     android.Manifest.permission.WRITE_EXTERNAL_STORAGE
                                 )
-                            }
-                        )
+                            )
+                        }
                     } else {
                         androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())
                             .edit().putBoolean(DebianRuntime.PREF_SHARED_FOLDER_ACCESS, requested).apply()
@@ -806,6 +839,15 @@ class SettingsActivity : AppCompatActivity() {
                         }
                     }
                     false
+                }
+            }
+
+            listOf("notify_long_commands", "notify_servers").forEach { key ->
+                findPreference<SwitchPreferenceCompat>(key)?.setOnPreferenceChangeListener { _, newValue ->
+                    if (newValue == true) {
+                        (activity as? SettingsActivity)?.requestNotificationPermissionIfNeeded()
+                    }
+                    true
                 }
             }
 

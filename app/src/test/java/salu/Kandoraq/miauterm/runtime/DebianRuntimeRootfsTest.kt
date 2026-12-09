@@ -64,7 +64,7 @@ class DebianRuntimeRootfsTest {
     }
 
     @Test
-    fun acceptsCompleteArm64AccountAndPackageCommands() {
+    fun acceptsCompleteAccountAndPackageCommands() {
         val root = createValidRootfs()
         try {
             DebianRuntime.verifyRootfs(root)
@@ -101,9 +101,10 @@ class DebianRuntimeRootfsTest {
             elf[1] = 'E'.code.toByte()
             elf[2] = 'L'.code.toByte()
             elf[3] = 'F'.code.toByte()
-            elf[4] = 2
+            elf[4] = GuestArch.current.elfClass
             elf[5] = 1
-            elf[18] = 183.toByte()
+            elf[18] = (GuestArch.current.eMachine and 0xFF).toByte()
+            elf[19] = ((GuestArch.current.eMachine shr 8) and 0xFF).toByte()
             command.writeBytes(elf)
             command.setExecutable(true)
         }

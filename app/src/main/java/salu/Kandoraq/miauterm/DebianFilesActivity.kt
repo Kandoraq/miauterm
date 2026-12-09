@@ -17,8 +17,12 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
@@ -41,6 +45,10 @@ class DebianFilesActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(getColor(R.color.miauterm_bar)),
+            navigationBarStyle = SystemBarStyle.dark(getColor(R.color.miauterm_bar))
+        )
         setContentView(R.layout.activity_debian_files)
         val miautermRoot = Environment.getMiautermRoot(this)
         root = runCatching { miautermRoot.canonicalFile }.getOrElse { miautermRoot.absoluteFile }
@@ -54,6 +62,16 @@ class DebianFilesActivity : AppCompatActivity() {
         emptyView = findViewById(R.id.filesEmpty)
         filesList = findViewById(R.id.filesList)
         toolbar = findViewById(R.id.filesToolbar)
+        ViewCompat.setOnApplyWindowInsetsListener(toolbar) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(view.paddingLeft, bars.top, view.paddingRight, 0)
+            insets
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.filesRoot)) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, 0, bars.right, bars.bottom)
+            insets
+        }
         toolbar.setNavigationIcon(R.drawable.ic_arrow_back)
         toolbar.setNavigationOnClickListener { if (current != null) goUp() else finish() }
         toolbar.setNavigationIconTint(salu.Kandoraq.miauterm.view.Chrome.palette.text)
@@ -289,7 +307,7 @@ class DebianFilesActivity : AppCompatActivity() {
     private fun editFile(file: File, mode: Int) {
         runCatching {
             require(isInsideRoot(file) && file.isFile) { getString(R.string.files_unavailable) }
-            require(mode and 0x92 != 0 && file.canWrite()) { getString(R.string.files_read_only) }
+            require(mode and 0x92 != 0 && file.canWrite()) { getString(R.string.files_read_only_folder) }
             require(file.length() <= EDIT_LIMIT) { getString(R.string.files_edit_too_large) }
             fileExecutor.execute {
                 val result = runCatching {
@@ -483,11 +501,17 @@ class DebianFilesActivity : AppCompatActivity() {
             val p = salu.Kandoraq.miauterm.view.Chrome.palette
             name.text = if (entry.shortcut && entry.file == root) getString(R.string.files_root_label, "/") else entry.label
             name.setTextColor(p.text)
-            details.setTextColor(p.textDim)
+            details.setTextColor(p.textFaint)
             val mode = entry.mode and 0x1ff
             icon.visibility = View.VISIBLE
             icon.setImageResource(if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_file)
-            icon.setColorFilter(if (entry.isDirectory) p.accent else p.textDim)
+            icon.setColorFilter(
+                when {
+                    entry.shortcut -> p.accent
+                    entry.isDirectory -> p.textDim
+                    else -> p.textFaint
+                }
+            )
             when {
                 entry.shortcut -> {
                     details.text = if (entry.file == root) getString(R.string.files_debian_location)

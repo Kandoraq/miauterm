@@ -14,41 +14,63 @@ fun detectKeystoreType(file: JavaFile): String {
     return if (magic == 0xFEEDFEED.toInt()) "JKS" else "PKCS12"
 }
 
+fun sha256(file: JavaFile): String = MessageDigest.getInstance("SHA-256")
+    .digest(file.readBytes())
+    .joinToString("") { "%02x".format(it) }
+
 android {
     namespace = "salu.Kandoraq.Miauterm"
-    compileSdk = 34
+    compileSdk = 36
 
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "salu.Kandoraq.Miauterm"
-        minSdk = 24
+        minSdk = 29
 
-        targetSdk = 28
-        versionCode = 30015
-        versionName = "0.1.9-coral"
+        targetSdk = 36
+        versionCode = 30020
+        versionName = "0.2.0"
+    }
 
-        val rootfsDigest = MessageDigest.getInstance("SHA-256")
-            .digest(file("src/main/assets/debian-arm64.tar.zst").readBytes())
-            .joinToString("") { "%02x".format(it) }
-        buildConfigField("String", "ROOTFS_SHA256", "\"$rootfsDigest\"")
+    flavorDimensions += "abi"
+    productFlavors {
+        create("arm64") {
+            dimension = "abi"
+            ndk { abiFilters += "arm64-v8a" }
+            buildConfigField("String", "GUEST_ARCH", "\"arm64\"")
+            buildConfigField(
+                "String",
+                "ROOTFS_SHA256",
+                "\"${sha256(file("src/arm64/assets/debian-arm64.tar.zst"))}\""
+            )
+        }
+        create("armv7") {
+            dimension = "abi"
+            ndk { abiFilters += "armeabi-v7a" }
+            buildConfigField("String", "GUEST_ARCH", "\"armv7\"")
+            buildConfigField(
+                "String",
+                "ROOTFS_SHA256",
+                "\"${sha256(file("src/armv7/assets/debian-armhf.tar.zst"))}\""
+            )
+        }
+        create("x64") {
+            dimension = "abi"
+            ndk { abiFilters += "x86_64" }
+            buildConfigField("String", "GUEST_ARCH", "\"x64\"")
+            buildConfigField(
+                "String",
+                "ROOTFS_SHA256",
+                "\"${sha256(file("src/x64/assets/debian-amd64.tar.zst"))}\""
+            )
+        }
     }
 
     buildFeatures {
         buildConfig = true
         viewBinding = true
     }
-
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a")
-            isUniversalApk = false
-        }
-    }
-
-    sourceSets.getByName("main").assets.srcDir(file("$buildDir/generated/port-remap-assets"))
 
     androidResources {
         noCompress += listOf("zst")
@@ -65,18 +87,15 @@ android {
         null
     }
 
-    val (activeKeystore, activeStorePass, activeAlias, activeKeyPass) = when {
-        resolvedCustomKeystore != null &&
-            resolvedCustomKeystore.exists() &&
-            !releaseStorePassword.isNullOrEmpty() &&
-            !releaseKeyAlias.isNullOrEmpty() &&
-            !releaseKeyPassword.isNullOrEmpty() -> {
-            listOf(resolvedCustomKeystore, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
-        }
-        else -> {
-            listOf(null, null, null, null)
-        }
-    }
+    val signingConfigured = resolvedCustomKeystore != null &&
+        resolvedCustomKeystore.exists() &&
+        !releaseStorePassword.isNullOrEmpty() &&
+        !releaseKeyAlias.isNullOrEmpty() &&
+        !releaseKeyPassword.isNullOrEmpty()
+    val activeKeystore: JavaFile? = if (signingConfigured) resolvedCustomKeystore else null
+    val activeStorePass: String? = if (signingConfigured) releaseStorePassword else null
+    val activeAlias: String? = if (signingConfigured) releaseKeyAlias else null
+    val activeKeyPass: String? = if (signingConfigured) releaseKeyPassword else null
     val hasReleaseSigning = activeKeystore != null
 
     if (!hasReleaseSigning) {
@@ -93,12 +112,12 @@ android {
 
     signingConfigs {
         create("release") {
-            if (hasReleaseSigning && activeKeystore != null) {
-                storeType = detectKeystoreType(activeKeystore as java.io.File)
-                storeFile = activeKeystore as java.io.File
-                storePassword = activeStorePass as String
-                keyAlias = activeAlias as String
-                keyPassword = activeKeyPass as String
+            if (activeKeystore != null && activeStorePass != null && activeAlias != null && activeKeyPass != null) {
+                storeType = detectKeystoreType(activeKeystore)
+                storeFile = activeKeystore
+                storePassword = activeStorePass
+                keyAlias = activeAlias
+                keyPassword = activeKeyPass
             } else {
                 storeFile = rootProject.file("release-keystore-not-configured.p12")
                 storePassword = "not-configured"
@@ -163,7 +182,6 @@ android {
     lint {
         checkReleaseBuilds = true
         abortOnError = true
-        warning.add("ExpiredTargetSdkVersion")
     }
 }
 
@@ -176,6 +194,7 @@ dependencies {
     implementation(libs.androidx.preference)
     implementation(libs.androidx.drawerlayout)
     implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.activity)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

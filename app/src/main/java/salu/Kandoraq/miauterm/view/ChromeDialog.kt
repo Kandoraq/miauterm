@@ -17,11 +17,14 @@ object ChromeDialog {
         val applyColors = {
             dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
                 setTextColor(p.text)
-                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL))
                 textSize = 17f
             }
-            dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(p.textDim)
-            val pad = (10 * density).toInt()
+            dialog.findViewById<TextView>(android.R.id.message)?.apply {
+                setTextColor(p.textDim)
+                textSize = 14f
+            }
+            val pad = (12 * density).toInt()
             dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.apply {
                 background = Chrome.flatPressable(p.accentStrong, Chrome.mix(p.accentStrong, p.fg, 0.18f))
                 setTextColor(p.onAccent)

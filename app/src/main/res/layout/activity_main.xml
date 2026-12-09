@@ -7,22 +7,18 @@
 
     <!-- Main Terminal Interface -->
     <LinearLayout
+        android:id="@+id/mainContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:background="@color/miauterm_bar">
 
-        <!-- One tab for each session (colors are set from the terminal's color scheme, see MainActivity.applyChrome) -->
+        <!-- One tab for each session (colors are set from the app palette, see MainActivity.applyChrome) -->
         <salu.Kandoraq.miauterm.view.SessionTabsView
             android:id="@+id/sessionTabs"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:background="@color/miauterm_surface_container" />
-
-        <View
-            android:id="@+id/tabsDivider"
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/miauterm_outline_variant" />
 
         <!-- Terminal Display Surface -->
         <salu.Kandoraq.miauterm.view.TerminalView
@@ -30,13 +26,6 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
-
-        <!-- Dock Divider -->
-        <View
-            android:id="@+id/dockDivider"
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/miauterm_outline_variant" />
 
         <!-- Bottom Bar: horizontally scrollable terminal keys -->
         <FrameLayout
@@ -50,7 +39,6 @@
                 android:id="@+id/extraKeysView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
-
 
         </FrameLayout>
 
@@ -67,14 +55,14 @@
         android:paddingTop="8dp"
         android:paddingBottom="8dp">
 
-        <!-- Header: the name of the app, the update check and the settings -->
+        <!-- Header: the name of the app, the file browser and the settings -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="10dp">
+            android:paddingStart="24dp"
+            android:paddingEnd="8dp">
 
             <TextView
                 android:id="@+id/drawerTitle"
@@ -83,8 +71,9 @@
                 android:layout_weight="1"
                 android:text="@string/app_name"
                 android:textColor="@color/miauterm_text_primary"
-                android:textStyle="bold"
-                android:textSize="18sp" />
+                android:textFontWeight="500"
+                android:textSize="18sp"
+                android:fontFamily="monospace" />
 
             <ImageView
                 android:id="@+id/btnDrawerFiles"
@@ -113,10 +102,10 @@
             android:id="@+id/drawerSessionsLabel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingStart="22dp"
+            android:paddingStart="24dp"
             android:paddingEnd="16dp"
-            android:paddingTop="12dp"
-            android:paddingBottom="4dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="8dp"
             android:text="@string/drawer_sessions"
             android:textAllCaps="false"
             android:textColor="@color/miauterm_text_muted"
@@ -128,7 +117,6 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:paddingTop="4dp"
             android:paddingBottom="8dp"
             android:clipToPadding="false" />
 
@@ -141,14 +129,14 @@
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:paddingTop="8dp"
-            android:paddingBottom="6dp">
+            android:paddingBottom="8dp">
 
             <LinearLayout
                 android:id="@+id/btnDrawerKeyboard"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:layout_marginEnd="6dp"
+                android:layout_marginEnd="8dp"
                 android:gravity="center"
                 android:orientation="horizontal"
                 android:paddingStart="8dp"
@@ -162,7 +150,7 @@
                     android:id="@+id/drawerKeyboardIcon"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="8dp"
                     android:src="@drawable/ic_keyboard"
                     android:importantForAccessibility="no" />
 
@@ -173,9 +161,9 @@
                     android:maxLines="1"
                     android:ellipsize="end"
                     android:text="@string/drawer_keyboard"
-                    android:textColor="@color/miauterm_text_primary"
+                    android:textColor="@color/miauterm_text_secondary"
+                    android:textFontWeight="500"
                     android:textSize="13sp"
-                    android:textStyle="bold"
                     android:importantForAccessibility="no" />
             </LinearLayout>
 
@@ -183,8 +171,7 @@
                 android:id="@+id/btnDrawerNewSession"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_weight="1.25"
-                android:layout_marginStart="6dp"
+                android:layout_weight="1"
                 android:gravity="center"
                 android:orientation="horizontal"
                 android:paddingStart="8dp"
@@ -198,7 +185,7 @@
                     android:id="@+id/drawerNewSessionIcon"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="8dp"
                     android:src="@drawable/ic_add"
                     android:importantForAccessibility="no" />
 
@@ -209,9 +196,9 @@
                     android:maxLines="1"
                     android:ellipsize="end"
                     android:text="@string/drawer_new_session"
-                    android:textColor="@color/miauterm_bg"
+                    android:textColor="@color/miauterm_fg"
+                    android:textFontWeight="500"
                     android:textSize="13sp"
-                    android:textStyle="bold"
                     android:importantForAccessibility="no" />
             </LinearLayout>
         </LinearLayout>

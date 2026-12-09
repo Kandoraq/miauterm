@@ -4,6 +4,7 @@ import salu.Kandoraq.Miauterm.R
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -12,12 +13,15 @@ import android.widget.ImageView
 import android.widget.Toast
 import java.lang.ref.WeakReference
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
-import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -118,6 +122,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(getColor(R.color.miauterm_bar)),
+            navigationBarStyle = SystemBarStyle.dark(getColor(R.color.miauterm_bar))
+        )
         val preferences = PreferenceManager.getDefaultSharedPreferences(this)
         if (preferences.contains("app_language")) preferences.edit().remove("app_language").apply()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -132,6 +140,18 @@ class MainActivity : AppCompatActivity() {
         }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        val drawerPadding = (8 * resources.displayMetrics.density).toInt()
+        ViewCompat.setOnApplyWindowInsetsListener(binding.mainContent) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.navDrawer) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, bars.top + drawerPadding, bars.right, bars.bottom + drawerPadding)
+            insets
+        }
         DebianRuntime.reinstallConfirmation = reinstallConfirmationHandler
         extraKeysConfig = ExtraKeysConfig(Environment.getHomeDir(this))
 
@@ -224,6 +244,10 @@ class MainActivity : AppCompatActivity() {
                 if (slideOffset > 0f && !shown) {
                     shown = true
                     sessionAdapter.notifyDataSetChanged()
+                    val active = sessionManager.currentSessionIndex
+                    if (active in 0 until sessionAdapter.itemCount) {
+                        sessionRecyclerView.post { sessionRecyclerView.scrollToPosition(active) }
+                    }
                 } else if (slideOffset == 0f) {
                     shown = false
                 }
@@ -394,7 +418,7 @@ class MainActivity : AppCompatActivity() {
         }
         val active = sessionManager.currentSessionIndex
         binding.sessionTabs.update(tabs, active, canAdd = sessions.size < SessionManager.MAX_SESSIONS)
-        btnDrawerNewSession.isEnabled = sessions.size < SessionManager.MAX_SESSIONS
+        updateNewSessionState(sessions.size < SessionManager.MAX_SESSIONS)
     }
 
     override fun onResume() {
@@ -562,7 +586,6 @@ class MainActivity : AppCompatActivity() {
 
         val showTabs = prefs.getBoolean("show_session_tabs", true)
         binding.sessionTabs.visibility = if (showTabs) View.VISIBLE else View.GONE
-        binding.tabsDivider.visibility = if (showTabs) View.VISIBLE else View.GONE
 
         val fontKey = prefs.getString("terminal_font", "jetbrains_mono") ?: "jetbrains_mono"
         terminalView.setTerminalFont(fontKey)
@@ -587,10 +610,8 @@ class MainActivity : AppCompatActivity() {
 
         window.setBackgroundDrawable(ColorDrawable(p.bg))
         drawerLayout.setBackgroundColor(p.bg)
-        drawerLayout.setScrimColor(Chrome.withAlpha(Chrome.BLACK, 150))
+        drawerLayout.setScrimColor(Chrome.withAlpha(Chrome.BLACK, 220))
         binding.sessionTabs.applyPalette()
-        binding.tabsDivider.visibility = View.GONE
-        binding.dockDivider.visibility = View.GONE
         binding.bottomBarContainer.setBackgroundColor(p.bar)
         extraKeysView.applyPalette()
 
@@ -608,20 +629,37 @@ class MainActivity : AppCompatActivity() {
         btnDrawerSettings.imageTintList = iconTint
         btnDrawerFiles.imageTintList = iconTint
         binding.drawerKeyboardIcon.imageTintList = ColorStateList.valueOf(p.textDim)
-        binding.drawerNewSessionIcon.imageTintList = ColorStateList.valueOf(p.textDim)
-        binding.drawerKeyboardLabel.setTextColor(p.text)
-        binding.drawerNewSessionLabel.setTextColor(p.text)
+        binding.drawerKeyboardLabel.setTextColor(p.textDim)
         btnDrawerKeyboard.background = Chrome.flatPressable(p.bar, p.raisedHigh)
-        btnDrawerNewSession.background = Chrome.flatPressable(p.bar, p.raisedHigh)
         btnDrawerKeyboard.elevation = 0f
+        updateNewSessionState(btnDrawerNewSession.isEnabled)
         btnDrawerNewSession.elevation = 0f
         if (::sessionAdapter.isInitialized) sessionAdapter.notifyDataSetChanged()
 
-        window.statusBarColor = p.bar
-        window.navigationBarColor = p.bar
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightStatusBars = !p.dark
-        controller.isAppearanceLightNavigationBars = !p.dark
+        binding.mainContent.setBackgroundColor(p.bar)
+        val barStyle = if (p.dark) SystemBarStyle.dark(p.bar) else SystemBarStyle.light(p.bar, p.bar)
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+    }
+
+    private fun updateNewSessionState(enabled: Boolean) {
+        val p = Chrome.palette
+        btnDrawerNewSession.isEnabled = enabled
+        binding.drawerNewSessionLabel.isEnabled = enabled
+        binding.drawerNewSessionIcon.isEnabled = enabled
+        btnDrawerNewSession.background = StateListDrawable().apply {
+            addState(intArrayOf(-android.R.attr.state_enabled), ColorDrawable(p.raised))
+            addState(
+                intArrayOf(android.R.attr.state_pressed),
+                ColorDrawable(Chrome.mix(p.accentStrong, p.fg, 0.18f))
+            )
+            addState(intArrayOf(), ColorDrawable(p.accentStrong))
+        }
+        val contentTint = ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(p.textFaint, p.onAccent)
+        )
+        binding.drawerNewSessionLabel.setTextColor(contentTint)
+        binding.drawerNewSessionIcon.imageTintList = contentTint
     }
 
     private fun confirmRootfsReinstall(): Boolean {
