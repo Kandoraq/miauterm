@@ -39,7 +39,7 @@ jobs:
       - name: Install Android build tools
         run: |
           for attempt in 1 2 3; do
-            if sdkmanager "platforms;android-37" "build-tools;36.0.0" "build-tools;37.0.0" "ndk;26.1.10909125" "cmake;3.22.1"; then
+            if sdkmanager "platforms;android-37.2" "build-tools;36.0.0" "build-tools;37.0.0" "ndk;26.1.10909125" "cmake;3.22.1"; then
               exit 0
             fi
             echo "sdkmanager failed at attempt $attempt" >&2
@@ -173,7 +173,7 @@ jobs:
       - name: Install Android build tools
         run: |
           for attempt in 1 2 3; do
-            if sdkmanager "platforms;android-37" "build-tools;36.0.0" "build-tools;37.0.0" "ndk;26.1.10909125" "cmake;3.22.1"; then
+            if sdkmanager "platforms;android-37.2" "build-tools;36.0.0" "build-tools;37.0.0" "ndk;26.1.10909125" "cmake;3.22.1"; then
               exit 0
             fi
             echo "sdkmanager failed at attempt $attempt" >&2
