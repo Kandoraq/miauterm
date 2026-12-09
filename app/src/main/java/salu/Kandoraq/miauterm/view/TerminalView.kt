@@ -1938,9 +1938,7 @@ class TerminalView @JvmOverloads constructor(
 
     @Suppress("DEPRECATION")
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or
-            InputType.TYPE_TEXT_VARIATION_FILTER or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        outAttrs.inputType = InputType.TYPE_NULL
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN
         outAttrs.privateImeOptions = "nm"
 
