@@ -354,9 +354,9 @@ class TerminalView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
     private val selectionHandleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Chrome.WHITE
+        color = Chrome.palette.outline
         style = Paint.Style.STROKE
-        strokeWidth = 3f
+        strokeWidth = max(1f, resources.displayMetrics.density)
     }
 
     private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -757,6 +757,7 @@ class TerminalView @JvmOverloads constructor(
         cursorPaint.color = TerminalColor.CURSOR_COLOR
 
         selectionHandlePaint.color = Chrome.palette.accent
+        selectionHandleStroke.color = Chrome.palette.outline
         selectionBgPaint.color = selectionBackground(Chrome.palette.dark, TerminalColor.DEFAULT_BG, Chrome.palette.accent)
         linkUnderlinePaint.color = Chrome.palette.accent
         searchMatchPaint.color = Chrome.mix(TerminalColor.DEFAULT_BG, TerminalColor.DEFAULT_FG, 0.25f)
@@ -1409,6 +1410,7 @@ class TerminalView @JvmOverloads constructor(
                 val hPad = (16 * density).toInt()
                 val vPad = (12 * density).toInt()
                 setPadding(hPad, vPad, hPad, vPad)
+                minWidth = (64 * density).toInt()
                 minHeight = (48 * density).toInt()
                 minimumHeight = (48 * density).toInt()
                 background = Chrome.flatPressable(p.raised, p.raisedHigh)
@@ -1422,7 +1424,7 @@ class TerminalView @JvmOverloads constructor(
         layout.addView(divider())
         layout.addView(createButton(R.string.action_select_all) { selectAllText() })
 
-        val popup = PopupWindow(layout, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
+        val popup = PopupWindow(layout, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
             isOutsideTouchable = false
         }
         actionPopup = popup
@@ -1474,7 +1476,11 @@ class TerminalView @JvmOverloads constructor(
 
         if (!isSelecting) return false
         val text = selectedTerminalText()
-        if (text != null) putOnClipboard(text)
+        if (text != null) {
+            putOnClipboard(text)
+        } else {
+            Toast.makeText(context, R.string.select_text_first, Toast.LENGTH_SHORT).show()
+        }
         clearSelection()
         return text != null
     }
@@ -1932,8 +1938,11 @@ class TerminalView @JvmOverloads constructor(
 
     @Suppress("DEPRECATION")
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or
+            InputType.TYPE_TEXT_VARIATION_FILTER or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN
+        outAttrs.privateImeOptions = "nm"
 
         val mimeTypes = arrayOf(
             "image/png",
@@ -1950,6 +1959,7 @@ class TerminalView @JvmOverloads constructor(
 
         val baseConnection = object : BaseInputConnection(this, false) {
             private var composingLength = 0
+            private var composingText: String? = null
             private var batchDepth = 0
             private var linePending = false
 
@@ -2026,8 +2036,16 @@ class TerminalView @JvmOverloads constructor(
             }
 
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                val value = text?.toString().orEmpty()
 
-                if (text.isNullOrEmpty() && composingLength == 0 && deleteSelection()) {
+                if (composingLength > 0 && value == composingText) {
+                    composingLength = 0
+                    composingText = null
+                    lineIsBack()
+                    return true
+                }
+
+                if (value.isEmpty() && composingLength == 0 && deleteSelection()) {
                     lineIsBack()
                     return true
                 }
@@ -2037,23 +2055,24 @@ class TerminalView @JvmOverloads constructor(
                     sendKeySequence(KeyEvent.KEYCODE_DEL)
                 }
                 composingLength = 0
-                if (!text.isNullOrEmpty()) {
-                    if (text == "\n" || text == "\r" || text == "\r\n") {
+                composingText = null
+                if (value.isNotEmpty()) {
+                    if (value == "\n" || value == "\r" || value == "\r\n") {
                         sendKeySequence(KeyEvent.KEYCODE_ENTER)
                         return true
                     }
 
-                    if (text.length > 1 && session?.emulator?.isBracketedPasteMode == true &&
-                        text.any { it == '\n' || it == '\r' }
+                    if (value.length > 1 && session?.emulator?.isBracketedPasteMode == true &&
+                        value.any { it == '\n' || it == '\r' }
                     ) {
-                        val paste = pastedText(text.toString())
+                        val paste = pastedText(value)
                         if (paste.isNotEmpty()) {
                             scrollOffset = 0
                             session?.write(paste)
                         }
                         return true
                     }
-                    val str = if (text.length > 1) sanitizePastedText(text.toString()) else text.toString()
+                    val str = if (value.length > 1) sanitizePastedText(value) else value
                     sendCharacters(str)
                 }
                 return true
@@ -2065,29 +2084,51 @@ class TerminalView @JvmOverloads constructor(
                 for (i in 0 until composingLength) {
                     sendKeySequence(KeyEvent.KEYCODE_DEL)
                 }
-                sendCharacters(str)
-
-                composingLength = str.codePointCount(0, str.length)
+                composingLength = 0
+                composingText = null
+                if (str.isNotEmpty()) {
+                    sendCharacters(str)
+                    composingLength = str.codePointCount(0, str.length)
+                    composingText = str
+                }
                 return true
             }
 
             override fun setComposingRegion(start: Int, end: Int): Boolean = true
 
-            override fun finishComposingText(): Boolean {
-                composingLength = 0
-                return true
-            }
+            override fun finishComposingText(): Boolean = true
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 if (deleteSelection()) {
                     composingLength = 0
+                    composingText = null
                     lineIsBack()
                     return true
                 }
-                if (beforeLength == 0 && afterLength == 0) {
+                val before = beforeLength.coerceAtLeast(0)
+                if (before > 0 && composingLength > 0) {
+                    val remove = minOf(before, composingLength)
+                    for (i in 0 until remove) {
+                        sendKeySequence(KeyEvent.KEYCODE_DEL)
+                    }
+                    composingLength -= remove
+                    composingText = if (composingLength == 0) null else composingText?.let { current ->
+                        val drop = current.codePointCount(0, current.length) - composingLength
+                        var offset = 0
+                        var dropped = 0
+                        while (offset < current.length && dropped < drop) {
+                            offset += Character.charCount(current.codePointAt(offset))
+                            dropped++
+                        }
+                        current.substring(offset)
+                    }
+                    lineIsBack()
+                    return true
+                }
+                if (before == 0 && afterLength == 0) {
                     sendKeySequence(KeyEvent.KEYCODE_DEL)
                 } else {
-                    for (i in 0 until beforeLength) {
+                    for (i in 0 until before) {
                         sendKeySequence(KeyEvent.KEYCODE_DEL)
                     }
                 }

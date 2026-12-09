@@ -243,6 +243,7 @@ class MainActivity : AppCompatActivity() {
             override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
                 if (slideOffset > 0f && !shown) {
                     shown = true
+                    terminalView.hideKeyboard()
                     sessionAdapter.notifyDataSetChanged()
                     val active = sessionManager.currentSessionIndex
                     if (active in 0 until sessionAdapter.itemCount) {
