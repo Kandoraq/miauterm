@@ -17,7 +17,7 @@ class DebianRuntimeDnsTest {
     fun writesAndroidDnsServersIntoAnEmptyDebianResolverFile() {
         val root = temporaryFolder.newFolder("debian")
         val resolvConf = File(root, "etc/resolv.conf").apply {
-            parentFile.mkdirs()
+            requireNotNull(parentFile).mkdirs()
             writeText("")
         }
 
@@ -36,7 +36,7 @@ class DebianRuntimeDnsTest {
     fun refreshesManagedDnsAndReplacesStaleResolverFiles() {
         val root = temporaryFolder.newFolder("debian")
         val resolvConf = File(root, "etc/resolv.conf").apply {
-            parentFile.mkdirs()
+            requireNotNull(parentFile).mkdirs()
             writeText("")
         }
         val firstServer = InetAddress.getByName("192.0.2.53")
@@ -56,7 +56,7 @@ class DebianRuntimeDnsTest {
     fun writesFallbackDnsServersWhenAndroidHasNoDnsServers() {
         val root = temporaryFolder.newFolder("debian")
         val resolvConf = File(root, "etc/resolv.conf").apply {
-            parentFile.mkdirs()
+            requireNotNull(parentFile).mkdirs()
             writeText("")
         }
 
@@ -64,6 +64,7 @@ class DebianRuntimeDnsTest {
         assertTrue(resolvConf.readText().contains("nameserver 1.1.1.1\n"))
         assertTrue(resolvConf.readText().contains("nameserver 8.8.8.8\n"))
     }
+
     @Test
     fun parsesIpv4AnswersFromDnsOverHttpsJson() {
         val addresses = DebianRuntime.parseDnsJsonAddresses(
@@ -72,24 +73,4 @@ class DebianRuntimeDnsTest {
 
         assertEquals(listOf("151.101.2.132"), addresses.map { it.hostAddress })
     }
-
-    @Test
-    fun upgradesDebianRepositorySourcesToHttps() {
-        val root = temporaryFolder.newFolder("debian")
-        val apt = File(root, "etc/apt")
-        val sourceList = File(apt, "sources.list").apply {
-            parentFile.mkdirs()
-            writeText("deb http://deb.debian.org/debian trixie main\n")
-        }
-        val deb822 = File(apt, "sources.list.d/debian.sources").apply {
-            parentFile.mkdirs()
-            writeText("URIs: http://deb.debian.org/debian-security\n")
-        }
-
-        DebianRuntime.enforceRepositoryHttps(root)
-
-        assertEquals("deb https://deb.debian.org/debian trixie main\n", sourceList.readText())
-        assertEquals("URIs: https://deb.debian.org/debian-security\n", deb822.readText())
-    }
-
 }

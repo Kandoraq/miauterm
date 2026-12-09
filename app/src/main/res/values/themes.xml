@@ -33,7 +33,7 @@
     </style>
 
     <!-- Specific theme for SettingsActivity with Toolbar -->
-    <style name="Theme.Miauterm.Settings" parent="Theme.Material3.Dark">
+    <style name="Theme.Miauterm.Settings" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/miauterm_primary</item>
         <item name="colorAccent">@color/miauterm_primary</item>
         <item name="colorControlActivated">@color/miauterm_primary</item>

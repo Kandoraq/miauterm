@@ -32,6 +32,8 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.SurroundingText
 import androidx.annotation.RequiresApi
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import android.widget.LinearLayout
@@ -1886,14 +1888,18 @@ class TerminalView @JvmOverloads constructor(
         imm?.hideSoftInputFromWindow(windowToken, 0)
     }
 
+    @Suppress("DEPRECATION")
     fun toggleKeyboard() {
         requestFocus()
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
+        val controller = ViewCompat.getWindowInsetsController(this) ?: return
+        val ime = WindowInsetsCompat.Type.ime()
+        val isImeVisible = ViewCompat.getRootWindowInsets(this)?.isVisible(ime) == true
+        if (isImeVisible) controller.hide(ime) else controller.show(ime)
     }
 
     override fun onCheckIsTextEditor(): Boolean = true
 
+    @Suppress("DEPRECATION")
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN

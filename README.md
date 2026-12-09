@@ -2,12 +2,12 @@
   <img src="docs/images/miauterm-banner.png" alt="Miauterm banner" width="720">
 </p>
 
-<p align="center">An experimental Android terminal that runs Debian ARM64 in PRoot.</p>
+<p align="center">An experimental Android terminal that runs Debian in PRoot on ARM64, ARMv7, and x86_64.</p>
 
 <table>
   <tr>
     <td align="left"><a href="https://github.com/Kandoraq/miauterm/releases/latest"><img alt="Latest release version" src="https://img.shields.io/github/v/release/Kandoraq/miauterm?style=for-the-badge&amp;label=Latest%20release"></a></td>
-    <td align="right"><img alt="Android ARM64" src="https://img.shields.io/badge/Android-arm64--v8a-3c7d5b?style=for-the-badge&amp;logo=android&amp;logoColor=white"></td>
+    <td align="right"><img alt="Android ARM64, ARMv7 and x86_64" src="https://img.shields.io/badge/Android-arm64%20%7C%20armv7%20%7C%20x86__64-3c7d5b?style=for-the-badge&amp;logo=android&amp;logoColor=white"></td>
   </tr>
   <tr>
     <td colspan="2" align="center"><a href="https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml?query=branch%3Amain"><img alt="Build status on main" src="https://img.shields.io/github/actions/workflow/status/Kandoraq/miauterm/build-apk.yml?branch=main&amp;event=push&amp;style=for-the-badge&amp;label=Build%20status"></a></td>
@@ -16,9 +16,9 @@
 <br>
 
 > **Project status: Experimental**<br>
-> The current app version is **0.1.8-coral** (codename **Coral**). The experimental APK targets ARM64 Android devices; runtime behavior and package compatibility can vary by device and Android version.
+> The current app version is **0.2.0** (codename **Coral**). Separate APKs target ARM64, ARMv7, and x86_64 Android devices; runtime behavior and package compatibility can vary by device and Android version.
 
-Miauterm is an unofficial fork of [Cortex Terminal](https://github.com/ssfuisu/cortex). It retains upstream terminal and Android application code while replacing Cortex's native Ubuntu runtime with a Debian 13 (Trixie) ARM64 root filesystem launched through PRoot. Miauterm is an independent project and is not affiliated with or endorsed by the Cortex maintainers.
+Miauterm is an unofficial fork of [Cortex Terminal](https://github.com/ssfuisu/cortex). It retains upstream terminal and Android application code while replacing Cortex's native Ubuntu runtime with a Debian 13 (Trixie) root filesystem launched through PRoot. Each APK bundles the Debian architecture that matches its Android ABI. Miauterm is an independent project and is not affiliated with or endorsed by the Cortex maintainers.
 
 ## Why PRoot
 
@@ -26,13 +26,13 @@ Miauterm is an unofficial fork of [Cortex Terminal](https://github.com/ssfuisu/c
 
 Miauterm uses PRoot to run Debian userspace on Android. A conventional Linux distribution expects its own user and group databases, filesystem layout, permissions, and package tools. Android's app environment does not provide those pieces as a standard distribution root filesystem.
 
-PRoot lets Miauterm use Debian's own root filesystem, including `/etc/passwd`, the group database, and `apt`, without requiring root access to Android. Miauterm does not emulate an ARM CPU; the bundled Debian system and its native programs target `arm64-v8a` devices.
+PRoot lets Miauterm use Debian's own root filesystem, including `/etc/passwd`, the group database, and `apt`, without requiring root access to Android. Miauterm does not emulate a CPU: the ARM64 APK bundles ARM64 Debian, the ARMv7 APK bundles ARMhf Debian, and the x86_64 APK bundles AMD64 Debian.
 
 | | Cortex Terminal | Miauterm |
 |---|---|---|
-| Linux userspace | Ubuntu 24.04, as described by upstream | Debian 13 (Trixie) ARM64 |
+| Linux userspace | Ubuntu 24.04, as described by upstream | Debian 13 (Trixie), per device architecture |
 | Runtime | Native Android userspace integration | PRoot |
-| CPU emulation | None | None for the ARM64 build |
+| CPU emulation | None | None; each APK matches its device ABI |
 | Android root required | No | No |
 | Android security boundary | Android application sandbox | Android application sandbox |
 
@@ -42,7 +42,7 @@ Miauterm keeps the Debian root filesystem in the app's private files directory. 
 
 PRoot does not provide Android root privileges or a separate kernel mount namespace. Miauterm has no real `chroot` mode. The Debian `root` account is a PRoot-simulated identity and cannot gain Android root privileges.
 
-Miauterm maps guest server binds from port `80` to `2080` and `443` to `2443` using a small ARM64 glibc interposer loaded only inside Debian processes. Guest loopback connections to `80` and `443` follow the same mapping; connections to remote hosts are unchanged. The same guest-only library returns the configured Debian hostname to `gethostname()` and `uname()`, so tools such as Fastfetch see the guest name without changing Android's kernel hostname. This lets ordinary user-space programs use familiar values without Android root. Servers actually listen on `2080` and `2443`, which Miauterm uses in local server notifications. HTTPS detection accepts a local TLS handshake for service discovery; browser certificate trust remains the server's responsibility.
+Miauterm maps guest server binds from port `80` to `2080` and `443` to `2443` using a small glibc interposer built for the APK's architecture and loaded only inside Debian processes. Guest loopback connections to `80` and `443` follow the same mapping; connections to remote hosts are unchanged. The same guest-only library returns the configured Debian hostname to `gethostname()` and `uname()`, so tools such as Fastfetch see the guest name without changing Android's kernel hostname. This lets ordinary user-space programs use familiar values without Android root. Servers actually listen on `2080` and `2443`, which Miauterm uses in local server notifications. HTTPS detection accepts a local TLS handshake for service discovery; browser certificate trust remains the server's responsibility.
 
 When a session exits, PRoot's `--kill-on-exit` option and Miauterm's PTY process-group cleanup stop session children. Android can still retain a detached process that deliberately creates a new session of its own; PRoot cannot control processes that escape its process group.
 
@@ -53,7 +53,7 @@ PRoot does not boot a second Linux kernel. It uses `ptrace` to present a guest f
 - **Some workloads run slower.** PRoot adds work while tracing processes and translating filesystem and system calls. Package installation, compilation, and commands that perform many small file operations can take longer than they would on a native Linux system. The impact depends on the command and device.
 - **Privileged operations can fail.** PRoot can simulate some filesystem behavior for compatibility, but it cannot load kernel modules or mount filesystems that require real kernel privileges.
 - **The Android kernel sets the limits.** Debian programs use the Android host kernel, not a Debian kernel. Software that depends on a particular kernel feature, device, mount, namespace, or cgroup may not work. A full machine boot with systemd and kernel-managed services is outside Miauterm's runtime model.
-- **Architecture support is limited to ARM64.** Miauterm bundles an ARM64 Debian rootfs and does not configure QEMU user-mode emulation for foreign binaries. Installing x86 or x86-64 packages therefore does not make their binaries runnable in this build.
+- **The guest architecture must match the APK.** Each APK bundles one Debian architecture and does not configure QEMU user-mode emulation. Installing packages for a different architecture does not make their binaries runnable.
 - **Tracing and nested runtimes can be restricted.** PRoot itself uses `ptrace`, so debuggers, profilers, nested PRoot environments, and container tools that need their own tracing or kernel features may have limitations.
 - **Networking belongs to the Android app.** Debian uses the app's network connection rather than a separate virtual network interface. Android VPN, DNS, firewall, and background restrictions can affect package downloads and other network commands.
 - **Linux users are not separate Android users.** Debian's root and regular users share Miauterm's Android app identity and private storage boundary. Creating a Debian user does not create a separate Android security identity.
@@ -62,10 +62,10 @@ Package compatibility depends on the program's kernel requirements, architecture
 
 ## Features
 
-- Bundled Debian 13 ARM64 root filesystem with first-run extraction progress.
+- Bundled Debian 13 root filesystem for the device architecture, with first-run extraction progress.
 - Up to eight named terminal sessions, a failsafe shell, and Debian reset, backup, and restore tools.
 - Rootless Debian port mapping from guest ports `80`/`443` to Android-compatible `2080`/`2443`.
-- Manual GitHub release checks with an Android notification linking to the release page; APK download stays in the browser.
+- Daily GitHub release checks with an Android notification linking to the release page; APK download stays in the browser.
 - File browser for the app's Linux files, with file type and write-permission indicators.
 - Optional access to Android's Download and Documents folders. Access is off until enabled by the user.
 - Terminal color schemes, font and text-size selection, custom font reload, and configurable extra keys.
@@ -81,36 +81,36 @@ These features use Miauterm changes and retained Cortex components. See [Credits
 
 | Requirement | Details |
 |---|---|
-| Android version | Android 7.0 (API 24) or newer |
-| Target SDK | 28 |
-| CPU architecture | `arm64-v8a` |
-| Linux distribution | Bundled Debian 13 (Trixie) ARM64 root filesystem |
-| App version | 0.1.8-coral |
+| Android version | Android 10 (API 29) or newer |
+| Target SDK | 36 |
+| CPU architecture | `arm64-v8a`, `armeabi-v7a`, or `x86_64` |
+| Linux distribution | Bundled Debian 13 (Trixie) for the matching architecture |
+| App version | 0.2.0 |
 | App language | English only |
 
 Miauterm stores Debian inside its app-private files directory and extracts the bundled root filesystem on first start. The first launch shows extraction progress before opening the Debian shell. Leave enough device storage for the extracted system and packages you install. `apt update` and package installation require network access.
 
-If enabled in Settings, only the selected Download and Documents locations are shared with new Linux sessions under `~/android/`. Miauterm does not give Debian general access to Android storage.
+If enabled in Settings, only the selected Download and Documents locations are shared with new Linux sessions under `~/android/`. On Android 11 or newer, Android's all files access setting is required to reach those two folders. Miauterm still binds only Download and Documents and does not give Debian general access to Android storage.
 
 ## Install and start Debian
 
-1. Download the signed ARM64 APK from the release page and install it on an ARM64 Android device.
+1. Download the signed APK that matches your device from the release page: ARM64 for most phones, ARMv7 for older 32-bit ARM devices, or x64 for x86_64 emulators and tablets. Install it.
 2. Open Miauterm and wait for Debian extraction to finish. Keep the app open during the first setup.
 3. The terminal opens a Debian shell when setup completes. Android notification permission controls Miauterm notifications; shared-folder permission is separate and optional.
-4. To let Debian access Android Download or Documents, enable **Download and Documents access** in Settings and grant Android permission. Start a new session to apply permission changes.
+4. To let Debian access Android Download or Documents, enable **Download and Documents access** in Settings and allow all files access on Android 11 or newer, or grant storage permission on Android 10. Start a new session to apply permission changes.
 
 Miauterm uses the selected Debian username when it exists in the rootfs. If the username field is empty, the session starts as Debian `root`. That account is virtual inside PRoot and has no Android root access.
 
 ## Replacing the Debian rootfs from Failsafe
 
-Miauterm currently accepts Debian ARM64 rootfs files only. It checks `etc/os-release` for `ID=debian`, validates an ARM64 shell and required Debian commands, and may reinstall the bundled Debian system if those checks fail. Alpine, Arch, Ubuntu, and other non-Debian root filesystems are not supported by the normal session launcher.
+Miauterm accepts Debian rootfs files for the installed APK's architecture only. It checks `etc/os-release` for `ID=debian`, validates the matching shell and required Debian commands, and may reinstall the bundled Debian system if those checks fail. Alpine, Arch, Ubuntu, and other non-Debian root filesystems are not supported by the normal session launcher.
 
 Failsafe opens Android's shell in Miauterm's private files directory. It is a recovery shell, not a Linux session, and it does not include a general rootfs archive picker. The archive must already be available in that private directory before extraction. An archive kept only in Android Downloads is not automatically visible to Failsafe, and the current app has no user-facing importer for arbitrary rootfs archives.
 
-To try a different Debian ARM64 rootfs:
+To try a different Debian rootfs for the installed APK:
 
 1. Export a Debian backup from **Settings > Linux system** and close active Debian sessions.
-2. Obtain a Debian ARM64 rootfs from a source you trust. Place an uncompressed `.tar` archive named `rootfs.tar` in the private files directory shown by the Failsafe prompt. The archive must contain top-level paths such as `etc/`, `usr/`, and `var/`, rather than an extra wrapper directory.
+2. Obtain a Debian rootfs for the installed APK from a source you trust. Place an uncompressed `.tar` archive named `rootfs.tar` in the private files directory shown by the Failsafe prompt. The archive must contain top-level paths such as `etc/`, `usr/`, and `var/`, rather than an extra wrapper directory.
 3. Open **Settings > Linux system > Rootfs and symlink guide**, then start Failsafe. Check that the archive is present and inspect its layout:
 
    ```sh
@@ -128,7 +128,7 @@ To try a different Debian ARM64 rootfs:
    grep -E '^(ID|PRETTY_NAME)=' "$PWD/debian-staging/etc/os-release"
    ```
 
-   Confirm that `ID=debian` appears and that the extracted tree has `usr/` and the expected top-level directories. Miauterm also needs an executable ARM64 `bash` or `sh`, plus `apt`, `apt-get`, `dpkg`, `passwd`, `useradd`, `groupadd`, `userdel`, `usermod`, and `chown`. The app validates these files when Debian starts.
+   Confirm that `ID=debian` appears and that the extracted tree has `usr/` and the expected top-level directories. Miauterm also needs an executable `bash` or `sh` for the installed APK's architecture, plus `apt`, `apt-get`, `dpkg`, `passwd`, `useradd`, `groupadd`, `userdel`, `usermod`, and `chown`. The app validates these files when Debian starts.
 
 5. Follow the symlink section in the in-app guide. Miauterm expects `/bin -> usr/bin`, `/sbin -> usr/sbin`, and `/lib -> usr/lib`; it repairs ordinary Debian usr-merge layouts when it can. Do not delete existing directories to force links. Conflicts or missing targets can prevent startup.
 6. After checking the staged tree, preserve the current installation and switch the directory names from Failsafe:
@@ -144,15 +144,15 @@ This is a manual recovery path, not a supported distribution importer. The bundl
 
 ## Download
 
-Download the signed ARM64 APK from the [latest Miauterm release](https://github.com/Kandoraq/miauterm/releases/latest). Each release includes the installable signed APK, its SHA-256 checksum, the ProGuard mapping file, and a debug APK. Open the latest release to download the assets for your device.
+Download the signed APK for your device from the [latest Miauterm release](https://github.com/Kandoraq/miauterm/releases/latest): ARM64, ARMv7, or x64. Each release includes the three installable signed APKs, their SHA-256 checksums, per-architecture ProGuard mapping files, and debug APKs. Open the latest release to download the assets for your device.
 
 This version uses the new Android application ID `salu.Kandoraq.Miauterm`. It installs separately from earlier Miauterm releases; their private data is not migrated.
 
-The [Releases page](https://github.com/Kandoraq/miauterm/releases) contains the current APKs and their checksums. The [Build APK workflow](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml) validates the Debian rootfs, builds the ARM64 port mapping library and APK, and verifies the release package before publishing it. Use the Settings update check to receive a notification when GitHub has a newer release; it opens the release in your browser so the APK can be downloaded manually.
+The [Releases page](https://github.com/Kandoraq/miauterm/releases) contains the current APKs and their checksums. The [Build APK workflow](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml) validates the Debian rootfs for all three architectures, builds each APK, and verifies every release package before publishing it. Use the Settings update check to receive a notification when GitHub has a newer release; it opens the release in your browser so the APK can be downloaded manually.
 
 ### Release history
 
-The [release notes directory](.github/release-notes/) contains changes for [0.1.0](.github/release-notes/v0.1.0.md), [0.1.1](.github/release-notes/v0.1.1.md), [0.1.2-coral](.github/release-notes/v0.1.2-coral.md), [0.1.3-coral](.github/release-notes/v0.1.3-coral.md), [0.1.4-coral](.github/release-notes/v0.1.4-coral.md), [0.1.5-coral](.github/release-notes/v0.1.5-coral.md), [0.1.6-coral](.github/release-notes/v0.1.6-coral.md), [0.1.7-coral](.github/release-notes/v0.1.7-coral.md), and [0.1.8-coral](.github/release-notes/v0.1.8-coral.md).
+The [release notes directory](.github/release-notes/) contains changes for [0.1.0](.github/release-notes/v0.1.0.md), [0.1.1](.github/release-notes/v0.1.1.md), [0.1.2-coral](.github/release-notes/v0.1.2-coral.md), [0.1.3-coral](.github/release-notes/v0.1.3-coral.md), [0.1.4-coral](.github/release-notes/v0.1.4-coral.md), [0.1.5-coral](.github/release-notes/v0.1.5-coral.md), [0.1.6-coral](.github/release-notes/v0.1.6-coral.md), [0.1.7-coral](.github/release-notes/v0.1.7-coral.md), [0.1.9-coral](.github/release-notes/v0.1.9-coral.md), and [0.2.0](.github/release-notes/v0.2.0.md).
 
 ## Terminal commands and fonts
 
@@ -178,319 +178,65 @@ The app command service must be active for `miauterm-cmd` commands to reach Andr
 
 ## Build from source
 
-GitHub Actions runs tests, Android lint for both Android modules, and the ARM64 debug build on every push to `main`. A manual workflow run with a release tag also builds and signs the release APK, verifies the package, and publishes the APK and checksums. The workflow uses Java 17, Gradle 8.7, Android SDK platform 34, NDK 26.1.10909125, and CMake 3.22.1.
+GitHub Actions runs unit tests, Android lint, and the three debug builds on every push to `main`. A manual workflow run with a release tag also builds and signs the three release APKs, verifies every package, and publishes the APKs with checksums and mapping files. The workflow uses Java 21, Gradle 8.7, Android SDK platform 36, NDK 26.1.10909125, and CMake 3.22.1.
 
-Install Java 17, Android SDK platform 34, NDK 26.1.10909125, CMake 3.22.1, and an ARM64 glibc cross compiler. Build the guest-only port mapping library before assembling the APK:
+The prebuilt PRoot binaries, Debian archives, and port mapping libraries are committed, so a normal build needs Java 21 and the Android SDK. To assemble a debug APK:
 
 ```sh
-sudo apt-get install gcc-aarch64-linux-gnu
-bash scripts/build-port-remap.sh
-./gradlew :app:assembleDebug
+./gradlew :app:assembleArm64Debug   # ARM64
+./gradlew :app:assembleArmv7Debug   # ARMv7
+./gradlew :app:assembleX64Debug     # x86_64
 ```
 
-The CI workflow also runs `scripts/verify-rootfs.sh`. That check needs Docker with ARM64 emulation available and validates commands in the bundled Debian archive.
+The debug APKs are written under `app/build/outputs/apk/<flavor>/debug/`. To regenerate the guest-only port mapping libraries, install `gcc`, `gcc-aarch64-linux-gnu`, `gcc-arm-linux-gnueabihf`, and the matching libc development packages, then run `bash scripts/build-port-remap.sh`. Commit the regenerated files under `app/src/main/assets/portmap/` when they change.
 
-The debug APK is written under `app/build/outputs/apk/debug/`. To build a signed release locally, set `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD`. Keep the keystore and passwords outside the repository.
+To build signed release APKs locally, set `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD`. Keep the keystore and passwords outside the repository. Then run:
 
-To inspect CI build results, open [Actions](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml). The debug job builds the guest port mapping library, validates the bundled Debian root filesystem, runs tests and lint, then packages the ARM64 APK. The release job verifies the APK signature and publishes a SHA-256 checksum with the APK.
+```sh
+./gradlew :app:assembleArm64Release :app:assembleArmv7Release :app:assembleX64Release
+```
+
+The CI workflow also runs `scripts/verify-rootfs.sh`. That check needs Docker with ARM64 and ARMv7 emulation available and validates commands in each bundled Debian archive.
+
+To inspect CI build results, open [Actions](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml). The debug job validates all three root filesystems, runs tests and lint, then packages and checks the three debug APKs. The release job verifies each APK signature, ABI, embedded rootfs hash, 16 KB alignment, and checksum before publishing.
 
 ## Project structure
-
-This tree lists every tracked repository file. Generated build output and local working notes are excluded.
 
 ```text
 miauterm/
 ├── .github/
-│   ├── release-notes/
-│   │   ├── v0.1.0.md
-│   │   ├── v0.1.1.md
-│   │   ├── v0.1.2-coral.md
-│   │   ├── v0.1.3-coral.md
-│   │   ├── v0.1.4-coral.md
-│   │   ├── v0.1.5-coral.md
-│   │   ├── v0.1.6-coral.md
-│   │   ├── v0.1.7-coral.md
-│   │   └── v0.1.8-coral.md
-│   ├── workflows/
-│   │   └── build-apk.yml
-│   └── dependabot.yml
+│   ├── release-notes/            Release notes per tag
+│   └── workflows/build-apk.yml   Three-flavor build, test, and release workflow
 ├── app/
 │   ├── src/
+│   │   ├── arm64/assets/         debian-arm64.tar.zst
+│   │   ├── armv7/assets/         debian-armhf.tar.zst
+│   │   ├── x64/assets/           debian-amd64.tar.zst
 │   │   ├── main/
 │   │   │   ├── assets/
-│   │   │   │   ├── fonts/
-│   │   │   │   │   ├── FiraCode.ttf
-│   │   │   │   │   └── JetBrainsMono.ttf
-│   │   │   │   ├── licenses/
-│   │   │   │   │   ├── ANDROID-SHMEM-COPYRIGHT.txt
-│   │   │   │   │   ├── OFL-1.1.txt
-│   │   │   │   │   ├── PROOT-COPYING.txt
-│   │   │   │   │   ├── TALLOC-COPYING.txt
-│   │   │   │   │   └── THIRD_PARTY_NOTICES.md
-│   │   │   │   ├── proot/
-│   │   │   │   │   ├── arm64-v8a/
-│   │   │   │   │   │   ├── libandroid-shmem.so
-│   │   │   │   │   │   ├── libtalloc.so.2
-│   │   │   │   │   │   ├── loader
-│   │   │   │   │   │   └── proot
-│   │   │   │   │   ├── ANDROID-SHMEM-COPYRIGHT.txt
-│   │   │   │   │   ├── PROOT-COPYING.txt
-│   │   │   │   │   └── TALLOC-COPYING.txt
-│   │   │   │   ├── debian-arm64.tar.zst
-│   │   │   │   └── miauterm-cmd
-│   │   │   ├── cpp/
-│   │   │   │   └── miauterm-portmap.c
-│   │   │   ├── java/
-│   │   │   │   └── salu/
-│   │   │   │       └── Kandoraq/
-│   │   │   │           └── miauterm/
-│   │   │   │               ├── api/
-│   │   │   │               │   ├── ApiCommands.kt
-│   │   │   │               │   ├── ApiProtocol.kt
-│   │   │   │               │   └── ApiServer.kt
-│   │   │   │               ├── runtime/
-│   │   │   │               │   ├── DebianBackup.kt
-│   │   │   │               │   ├── DebianOperationRunner.kt
-│   │   │   │               │   ├── DebianRuntime.kt
-│   │   │   │               │   ├── ElfLinkerPatcher.kt
-│   │   │   │               │   ├── Environment.kt
-│   │   │   │               │   ├── FileInstaller.kt
-│   │   │   │               │   ├── MiautermCommandInstaller.kt
-│   │   │   │               │   └── SafeDelete.kt
-│   │   │   │               ├── service/
-│   │   │   │               │   ├── LocalServers.kt
-│   │   │   │               │   ├── MiautermService.kt
-│   │   │   │               │   └── ServerPorts.kt
-│   │   │   │               ├── session/
-│   │   │   │               │   ├── CommandNotifications.kt
-│   │   │   │               │   ├── SessionAdapter.kt
-│   │   │   │               │   ├── SessionManager.kt
-│   │   │   │               │   ├── SessionPrompt.kt
-│   │   │   │               │   ├── SessionStore.kt
-│   │   │   │               │   ├── TerminalBridge.kt
-│   │   │   │               │   └── TerminalSession.kt
-│   │   │   │               ├── view/
-│   │   │   │               │   ├── Chrome.kt
-│   │   │   │               │   ├── ChromeDialog.kt
-│   │   │   │               │   ├── ExtraKeysConfig.kt
-│   │   │   │               │   ├── ExtraKeysLayout.kt
-│   │   │   │               │   ├── ExtraKeysView.kt
-│   │   │   │               │   ├── SessionTabsView.kt
-│   │   │   │               │   └── TerminalView.kt
-│   │   │   │               ├── BootstrapDialog.kt
-│   │   │   │               ├── BugReport.kt
-│   │   │   │               ├── DebianFilesActivity.kt
-│   │   │   │               ├── GitHubUpdateChecker.kt
-│   │   │   │               ├── MainActivity.kt
-│   │   │   │               ├── MiautermApp.kt
-│   │   │   │               ├── SettingsActivity.kt
-│   │   │   │               └── SettingsStyle.kt
-│   │   │   ├── res/
-│   │   │   │   ├── drawable/
-│   │   │   │   │   ├── badge_red_dot.xml
-│   │   │   │   │   ├── drawer_background.xml
-│   │   │   │   │   ├── ic_add.xml
-│   │   │   │   │   ├── ic_arrow_back.xml
-│   │   │   │   │   ├── ic_backup.xml
-│   │   │   │   │   ├── ic_bug_report.xml
-│   │   │   │   │   ├── ic_build.xml
-│   │   │   │   │   ├── ic_clipboard.xml
-│   │   │   │   │   ├── ic_delete.xml
-│   │   │   │   │   ├── ic_file.xml
-│   │   │   │   │   ├── ic_folder.xml
-│   │   │   │   │   ├── ic_folder_shared.xml
-│   │   │   │   │   ├── ic_history.xml
-│   │   │   │   │   ├── ic_info.xml
-│   │   │   │   │   ├── ic_keyboard.xml
-│   │   │   │   │   ├── ic_launcher_background.xml
-│   │   │   │   │   ├── ic_launcher_foreground.xml
-│   │   │   │   │   ├── ic_launcher_monochrome.xml
-│   │   │   │   │   ├── ic_layers.xml
-│   │   │   │   │   ├── ic_lightbulb.xml
-│   │   │   │   │   ├── ic_more_vert.xml
-│   │   │   │   │   ├── ic_notification.xml
-│   │   │   │   │   ├── ic_notifications.xml
-│   │   │   │   │   ├── ic_person.xml
-│   │   │   │   │   ├── ic_receipt.xml
-│   │   │   │   │   ├── ic_restart.xml
-│   │   │   │   │   ├── ic_restore.xml
-│   │   │   │   │   ├── ic_schedule.xml
-│   │   │   │   │   ├── ic_server.xml
-│   │   │   │   │   ├── ic_settings.xml
-│   │   │   │   │   ├── ic_shield.xml
-│   │   │   │   │   ├── ic_text_fields.xml
-│   │   │   │   │   ├── ic_tune.xml
-│   │   │   │   │   ├── ic_update.xml
-│   │   │   │   │   └── root_badge_bg.xml
-│   │   │   │   ├── layout/
-│   │   │   │   │   ├── activity_debian_files.xml
-│   │   │   │   │   ├── activity_main.xml
-│   │   │   │   │   ├── activity_settings.xml
-│   │   │   │   │   ├── dialog_bootstrap.xml
-│   │   │   │   │   ├── item_debian_file.xml
-│   │   │   │   │   └── item_session.xml
-│   │   │   │   ├── mipmap-anydpi/
-│   │   │   │   │   ├── ic_launcher.xml
-│   │   │   │   │   └── ic_launcher_round.xml
-│   │   │   │   ├── mipmap-anydpi-v26/
-│   │   │   │   │   ├── ic_launcher.xml
-│   │   │   │   │   └── ic_launcher_round.xml
-│   │   │   │   ├── values/
-│   │   │   │   │   ├── arrays.xml
-│   │   │   │   │   ├── colors.xml
-│   │   │   │   │   ├── strings.xml
-│   │   │   │   │   └── themes.xml
-│   │   │   │   └── xml/
-│   │   │   │       ├── file_paths.xml
-│   │   │   │       ├── locales_config.xml
-│   │   │   │       ├── root_preferences.xml
-│   │   │   │       └── shortcuts.xml
-│   │   │   └── AndroidManifest.xml
-│   │   └── test/
-│   │       └── java/
-│   │           └── salu/
-│   │               └── Kandoraq/
-│   │                   └── miauterm/
-│   │                       ├── api/
-│   │                       │   ├── ApiCommandsTest.kt
-│   │                       │   ├── ApiProtocolTest.kt
-│   │                       │   └── ApiServerStartupTest.kt
-│   │                       ├── runtime/
-│   │                       │   ├── Api24CompatibilityTest.kt
-│   │                       │   ├── DebianBackupSecurityTest.kt
-│   │                       │   ├── DebianRuntimeDnsTest.kt
-│   │                       │   ├── DebianRuntimeRootfsTest.kt
-│   │                       │   ├── ElfLinkerPatcherTest.kt
-│   │                       │   ├── FileInstallerTest.kt
-│   │                       │   ├── MiautermCommandInstallerTest.kt
-│   │                       │   ├── ShadowJavaFilesOs.java
-│   │                       │   └── SharedFolderAccessTest.kt
-│   │                       ├── service/
-│   │                       │   └── ServerPortsTest.kt
-│   │                       ├── session/
-│   │                       │   ├── CommandNotificationsTest.kt
-│   │                       │   ├── SessionPromptTest.kt
-│   │                       │   ├── SessionStoreTest.kt
-│   │                       │   ├── TerminalBridgeClipboardTest.kt
-│   │                       │   └── TerminalSessionTest.kt
-│   │                       ├── view/
-│   │                       │   ├── ActionPopupPositionTest.kt
-│   │                       │   ├── ChromeTest.kt
-│   │                       │   ├── ExtraKeysConfigTest.kt
-│   │                       │   ├── ExtraKeysLayoutTest.kt
-│   │                       │   ├── ExtraKeysViewTest.kt
-│   │                       │   ├── PinchTextSizeTest.kt
-│   │                       │   └── TerminalInterfaceTest.kt
-│   │                       └── BugReportTest.kt
-│   ├── build.gradle.kts
-│   ├── lint.xml
-│   └── proguard-rules.pro
-├── core/
-│   └── terminal-engine/
-│       ├── src/
-│       │   ├── main/
-│       │   │   ├── cpp/
-│       │   │   │   ├── zstd/
-│       │   │   │   │   ├── common/
-│       │   │   │   │   │   ├── allocations.h
-│       │   │   │   │   │   ├── bits.h
-│       │   │   │   │   │   ├── bitstream.h
-│       │   │   │   │   │   ├── compiler.h
-│       │   │   │   │   │   ├── cpu.h
-│       │   │   │   │   │   ├── debug.c
-│       │   │   │   │   │   ├── debug.h
-│       │   │   │   │   │   ├── entropy_common.c
-│       │   │   │   │   │   ├── error_private.c
-│       │   │   │   │   │   ├── error_private.h
-│       │   │   │   │   │   ├── fse.h
-│       │   │   │   │   │   ├── fse_decompress.c
-│       │   │   │   │   │   ├── huf.h
-│       │   │   │   │   │   ├── mem.h
-│       │   │   │   │   │   ├── portability_macros.h
-│       │   │   │   │   │   ├── xxhash.h
-│       │   │   │   │   │   ├── zstd_common.c
-│       │   │   │   │   │   ├── zstd_deps.h
-│       │   │   │   │   │   ├── zstd_internal.h
-│       │   │   │   │   │   └── zstd_trace.h
-│       │   │   │   │   ├── decompress/
-│       │   │   │   │   │   ├── huf_decompress.c
-│       │   │   │   │   │   ├── zstd_ddict.c
-│       │   │   │   │   │   ├── zstd_ddict.h
-│       │   │   │   │   │   ├── zstd_decompress.c
-│       │   │   │   │   │   ├── zstd_decompress_block.c
-│       │   │   │   │   │   ├── zstd_decompress_block.h
-│       │   │   │   │   │   └── zstd_decompress_internal.h
-│       │   │   │   │   ├── LICENSE
-│       │   │   │   │   ├── zstd.h
-│       │   │   │   │   ├── zstd_decoder.c
-│       │   │   │   │   └── zstd_errors.h
-│       │   │   │   ├── CMakeLists.txt
-│       │   │   │   └── miauterm-pty.c
-│       │   │   └── java/
-│       │   │       └── salu/
-│       │   │           └── Kandoraq/
-│       │   │               └── miauterm/
-│       │   │                   ├── emulator/
-│       │   │                   │   ├── Base64Lenient.kt
-│       │   │                   │   ├── CharWidth.kt
-│       │   │                   │   ├── KeyMapper.kt
-│       │   │                   │   ├── TerminalBuffer.kt
-│       │   │                   │   ├── TerminalColor.kt
-│       │   │                   │   ├── TerminalEmulator.kt
-│       │   │                   │   ├── TerminalRow.kt
-│       │   │                   │   └── TerminalSearch.kt
-│       │   │                   ├── pty/
-│       │   │                   │   ├── ProcessReapCoordinator.kt
-│       │   │                   │   ├── PtyNative.kt
-│       │   │                   │   └── PtyProcess.kt
-│       │   │                   └── view/
-│       │   │                       └── Sextants.kt
-│       │   └── test/
-│       │       └── java/
-│       │           └── salu/
-│       │               └── Kandoraq/
-│       │                   └── miauterm/
-│       │                       ├── emulator/
-│       │                       │   ├── CharWidthTest.kt
-│       │                       │   ├── KeyMapperTest.kt
-│       │                       │   ├── TerminalAstralCharTest.kt
-│       │                       │   ├── TerminalBufferTest.kt
-│       │                       │   ├── TerminalEmulatorTest.kt
-│       │                       │   ├── TerminalEmulatorUtf8Test.kt
-│       │                       │   ├── TerminalModesTest.kt
-│       │                       │   ├── TerminalOscTest.kt
-│       │                       │   ├── TerminalReflowTest.kt
-│       │                       │   ├── TerminalSchemeChangeTest.kt
-│       │                       │   ├── TerminalScrollEquivalenceTest.kt
-│       │                       │   ├── TerminalTranscriptTest.kt
-│       │                       │   └── TerminalWideCharTest.kt
-│       │                       └── pty/
-│       │                           └── ProcessReapCoordinatorTest.kt
-│       └── build.gradle.kts
-├── docs/
-│   ├── images/
-│   │   ├── miauterm-banner.png
-│   │   └── miauterm-icon.png
-│   └── SECURITY.md
-├── gradle/
-│   ├── wrapper/
-│   │   ├── gradle-wrapper.jar
-│   │   └── gradle-wrapper.properties
-│   └── libs.versions.toml
+│   │   │   │   ├── fonts/        Bundled terminal fonts
+│   │   │   │   ├── licenses/     Third-party notices
+│   │   │   │   ├── portmap/      Guest-only port mapping libraries per ABI
+│   │   │   │   ├── miauterm-cmd  App command helper
+│   │   │   │   └── ...
+│   │   │   ├── java/             Android app and terminal engine sources
+│   │   │   ├── jniLibs/          Static PRoot and loader per ABI
+│   │   │   └── res/              Layouts, themes, drawables, strings
+│   │   └── test/                 Unit and Robolectric tests
+│   └── build.gradle.kts          SDK 36, min SDK 29, ABI flavors, signing
+├── core/terminal-engine/         Native PTY and terminal engine module
+├── docs/                         Images and security notes
 ├── scripts/
 │   ├── build-port-remap.sh
 │   ├── package-debian-rootfs.sh
 │   ├── sanitize-rootfs-tar.py
 │   └── verify-rootfs.sh
-├── .gitignore
+├── gradle/libs.versions.toml     Dependency and plugin versions
 ├── build.gradle.kts
-├── gradle.properties
-├── gradlew
-├── gradlew.bat
-├── LICENSE
-├── README.md
 ├── settings.gradle.kts
-└── THIRD_PARTY_NOTICES.md
+├── README.md
+├── THIRD_PARTY_NOTICES.md
+└── LICENSE
 ```
 
 The `salu.Kandoraq.miauterm` source package and `core/terminal-engine` contain upstream-derived code alongside Miauterm changes. The package names do not imply that Miauterm authored the retained upstream components. The Android application ID is `salu.Kandoraq.Miauterm`; it differs from earlier Miauterm releases and installs as a separate app without migrating their private data.
@@ -499,7 +245,7 @@ The `salu.Kandoraq.miauterm` source package and `core/terminal-engine` contain u
 
 - [Cortex Terminal](https://github.com/ssfuisu/cortex) for the upstream Android terminal application and terminal engine code used as the starting point for this fork.
 - [PRoot](https://github.com/proot-me/proot) for the user-space runtime used to launch Debian.
-- [Debian](https://www.debian.org/) for Debian 13 and its ARM64 userspace.
+- [Debian](https://www.debian.org/) for Debian 13 and its ARM64, ARMhf, and AMD64 userspaces.
 - [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) and [Fira Code](https://github.com/tonsky/FiraCode) for bundled fonts.
 
 See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and the files under `app/src/main/assets/licenses/` for the notices supplied with bundled components.

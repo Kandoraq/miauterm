@@ -1,28 +1,30 @@
 <resources>
-    <color name="miauterm_bg">#141618</color>
-    <color name="miauterm_surface">#1A1C1F</color>
-    <color name="miauterm_surface_variant">#202326</color>
-    <color name="miauterm_surface_container">#181A1C</color>
-    <color name="miauterm_surface_elevated">#25282B</color>
-    <color name="miauterm_bar">#101214</color>
+    <!-- Mirrors the graphite palette in salu.Kandoraq.miauterm.view.Chrome so the
+         first frame and theme-styled dialogs match the runtime chrome. -->
+    <color name="miauterm_bg">#0E1012</color>
+    <color name="miauterm_surface">#14161A</color>
+    <color name="miauterm_surface_variant">#1A1D21</color>
+    <color name="miauterm_surface_container">#090B0D</color>
+    <color name="miauterm_surface_elevated">#24292E</color>
+    <color name="miauterm_bar">#090B0D</color>
 
-    <color name="miauterm_primary">#FF9852</color>
-    <color name="miauterm_primary_container">#472817</color>
+    <color name="miauterm_primary">#FF8C32</color>
+    <color name="miauterm_primary_container">#4E2A10</color>
     <color name="miauterm_on_primary_container">#FFE1CC</color>
-    <color name="miauterm_secondary">#D5D8DB</color>
-    <color name="miauterm_accent">#FF9852</color>
-    <color name="miauterm_accent_bg">#402719</color>
+    <color name="miauterm_secondary">#D6DDE2</color>
+    <color name="miauterm_accent">#FF8C32</color>
+    <color name="miauterm_accent_bg">#4E2A10</color>
 
-    <color name="miauterm_outline">#383C40</color>
-    <color name="miauterm_outline_variant">#2A2D30</color>
+    <color name="miauterm_outline">#4B535A</color>
+    <color name="miauterm_outline_variant">#262B30</color>
 
-    <color name="miauterm_key_bg">#202326</color>
-    <color name="miauterm_key_pressed">#303438</color>
-    <color name="miauterm_key_active">#FF9852</color>
-    <color name="miauterm_key_active_text">#21140B</color>
+    <color name="miauterm_key_bg">#24292E</color>
+    <color name="miauterm_key_pressed">#353C43</color>
+    <color name="miauterm_key_active">#FF8C32</color>
+    <color name="miauterm_key_active_text">#FFFFFF</color>
 
-    <color name="miauterm_fg">#E7E9EB</color>
-    <color name="miauterm_text_primary">#F2F3F4</color>
-    <color name="miauterm_text_secondary">#BEC2C6</color>
-    <color name="miauterm_text_muted">#969CA1</color>
+    <color name="miauterm_fg">#FFFFFF</color>
+    <color name="miauterm_text_primary">#FFFFFF</color>
+    <color name="miauterm_text_secondary">#D6DDE2</color>
+    <color name="miauterm_text_muted">#A8B1B8</color>
 </resources>

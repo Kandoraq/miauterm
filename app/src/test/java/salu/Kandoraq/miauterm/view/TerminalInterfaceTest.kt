@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -53,22 +54,33 @@ class TerminalInterfaceTest {
         return scroll.getChildAt(0) as ViewGroup
     }
 
+    private fun closeButtons(row: ViewGroup): List<ImageView> {
+        val description = activity.getString(R.string.close_session)
+        return (0 until row.childCount)
+            .map { row.getChildAt(it) }
+            .filterIsInstance<ImageView>()
+            .filter { it.contentDescription == description }
+    }
+
     @Test
     fun theTabsShowTheLinuxPromptAndCloseOnlyTheActiveTab() {
         val tabs = SessionTabsView(activity)
         tabs.update(listOf(SessionTabsView.Tab("root@localhost ~#"), SessionTabsView.Tab("mia@localhost ~$")), 1)
         assertEquals(2, tabRows(tabs).childCount)
         assertEquals(listOf("root@localhost ~#"), texts(tabRows(tabs).getChildAt(0)))
-        assertEquals(listOf("mia@localhost ~$", "✕"), texts(tabRows(tabs).getChildAt(1)))
+        assertEquals(listOf("mia@localhost ~$"), texts(tabRows(tabs).getChildAt(1)))
         assertEquals("root@localhost ~#", tabRows(tabs).getChildAt(0).contentDescription)
         assertEquals("mia@localhost ~$", tabRows(tabs).getChildAt(1).contentDescription)
+        assertEquals(0, closeButtons(tabRows(tabs).getChildAt(0) as ViewGroup).size)
+        assertEquals(1, closeButtons(tabRows(tabs).getChildAt(1) as ViewGroup).size)
     }
 
     @Test
     fun onlyTheTabOnScreenHasACloseButton() {
         val tabs = SessionTabsView(activity)
         tabs.update(listOf(SessionTabsView.Tab("a"), SessionTabsView.Tab("b")), 0)
-        val closes = texts(tabs).count { it == "✕" }
+        val rows = tabRows(tabs)
+        val closes = (0 until rows.childCount).sumOf { closeButtons(rows.getChildAt(it) as ViewGroup).size }
         assertEquals(1, closes)
     }
 
@@ -93,8 +105,7 @@ class TerminalInterfaceTest {
         tabs.onClose = { closed = it }
         tabs.update(listOf(SessionTabsView.Tab("a"), SessionTabsView.Tab("b")), 1)
         val row = tabRows(tabs).getChildAt(1) as ViewGroup
-        val close = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<TextView>().first { it.text == "✕" }
-        close.performClick()
+        closeButtons(row).single().performClick()
         assertEquals(1, closed)
     }
 

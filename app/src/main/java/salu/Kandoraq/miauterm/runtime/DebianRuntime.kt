@@ -39,11 +39,7 @@ object DebianRuntime {
     }
     private val pendingHostRefreshes = ConcurrentHashMap.newKeySet<String>()
     private const val VERSION = 19
-    private const val ROOTFS_ASSET = "debian-arm64.tar.zst"
-    private const val PROOT_ASSET_DIR = "proot/arm64-v8a"
-    private const val PORT_REMAP_ASSET = "libmiauterm-portmap.so"
     private const val PORT_REMAP_GUEST_PATH = "/usr/lib/miauterm/libportmap.so"
-    private val prootFiles = listOf("proot", "loader", "libtalloc.so.2", "libandroid-shmem.so")
     private val essentialCommands = listOf(
         "usr/bin/passwd",
         "usr/sbin/useradd",
@@ -54,17 +50,6 @@ object DebianRuntime {
         "usr/bin/dpkg",
         "usr/bin/apt",
         "usr/bin/apt-get"
-    )
-    private val networkCommands = listOf(
-        "usr/bin/ping",
-        "usr/sbin/ip",
-        "usr/bin/ss",
-        "usr/sbin/ifconfig",
-        "usr/sbin/route",
-        "usr/bin/netstat",
-        "usr/sbin/arp",
-        "usr/bin/curl",
-        "usr/bin/wget"
     )
     const val PREF_PROOT_DIAGNOSTICS = "proot_diagnostics"
     @Volatile
@@ -90,8 +75,7 @@ object DebianRuntime {
                 hasDebianUsrMergeLinks(root) &&
                 invalidEssentialCommand(root) == null &&
                 MiautermCommandInstaller.isInstalled(root) &&
-                prootFiles.all { File(context.filesDir, "proot/$it").isFile } &&
-                File(context.filesDir, "proot/proot").canExecute()
+                runtimeBinariesPresent(context)
         }.getOrDefault(false)
     }
 
@@ -148,8 +132,7 @@ object DebianRuntime {
         isCancelled: (() -> Boolean)?
     ): Boolean {
         val root = Environment.getMiautermRoot(context)
-        val runtime = File(context.filesDir, "proot")
-        val archive = File(context.cacheDir, ROOTFS_ASSET)
+        val archive = File(context.cacheDir, GuestArch.current.rootfsAsset)
         val staging = File(context.filesDir, "debian-install-staging")
         val previous = File(context.filesDir, "debian-install-previous")
         val failed = File(context.filesDir, "debian-install-failed")
@@ -157,7 +140,7 @@ object DebianRuntime {
         return try {
             checkNotCancelled(isCancelled)
             onProgress?.invoke(2)
-            installProot(context, runtime)
+            verifyRuntimeBinaries(context)
             if (!root.exists()) {
                 listOf(restorePrevious, previous).firstOrNull { it.isDirectory }?.let { backup ->
                     if (!backup.renameTo(root)) {
@@ -213,7 +196,7 @@ object DebianRuntime {
                 throw IllegalStateException("Could not clear the rootfs staging directory$detail")
             }
             staging.mkdirs()
-            context.assets.open(ROOTFS_ASSET).use { input ->
+            context.assets.open(GuestArch.current.rootfsAsset).use { input ->
                 archive.outputStream().buffered().use { output -> input.copyTo(output) }
             }
             onProgress?.invoke(12)
@@ -420,7 +403,7 @@ object DebianRuntime {
         }
     }.getOrDefault(false)
 
-    private fun managedReadmeContents(): String =
+    internal fun managedReadmeContents(): String =
         "# Miauterm Linux system\n\n" +
             "This Debian system is launched by Miauterm through PRoot. No separate terminal app is required.\n\n" +
             "## Shared folders\n\n" +
@@ -432,26 +415,26 @@ object DebianRuntime {
             "```text\n[\n  [\"ESC\", \"/\", \"-\", \"HOME\", \"UP\", \"END\", \"PGUP\"],\n  [\"TAB\", \"CTRL\", \"ALT\", \"LEFT\", \"DOWN\", \"RIGHT\", \"PGDN\"]\n]\n```\n\n" +
             "Select extra-key buttons in Miauterm Settings. Edit the Termux-style nested-array layout from Debian at `~/.config/miauterm/keys` with a text editor, then run `miauterm-cmd run keysreload`.\n\n" +
             "Use Debian's `su` command to switch accounts inside the current shell. It is provided by Debian's `util-linux` package and follows Debian's normal account and password rules. The `root` identity remains simulated by PRoot and does not grant Android root access.\n\n" +
-            "Miauterm checks Debian usr-merge links before startup: `/bin -> usr/bin`, `/sbin -> usr/sbin`, and `/lib -> usr/lib`. Matching files are merged; conflicting files stop repair without being overwritten. The bundled and validated rootfs is Debian ARM64. Other distributions are not supported by Debian startup checks.\n\n" +
+            "Miauterm checks Debian usr-merge links before startup: `/bin -> usr/bin`, `/sbin -> usr/sbin`, and `/lib -> usr/lib`. Matching files are merged; conflicting files stop repair without being overwritten. The bundled and validated rootfs is Debian ${GuestArch.current.rootfsName}. Other distributions are not supported by Debian startup checks.\n\n" +
             "Use Miauterm Settings to view or clear PRoot diagnostics, open a failsafe session, read the rootfs and symlink guide, back up or restore files, or reset the bundled Debian system. Reset replaces the complete Debian root filesystem and restores the Debian user and hostname settings to defaults. Custom DNS and other Miauterm settings stay unchanged. Export a backup first if you need to keep files or packages.\n\n" +
             "## Network settings\n\n" +
             "Set custom DNS servers and a Debian hostname from Miauterm Settings > Network. DNS accepts up to three IPv4 or IPv6 addresses separated by commas. Leave it blank to use Android-provided DNS with public fallbacks. The hostname sets the shell prompt, `\$HOSTNAME`, `\$MIAUTERM_HOSTNAME`, `/etc/hostname`, and the guest results of `gethostname()` and `uname()` used by Fastfetch. Android's kernel hostname is unchanged. Debian process and hardware reporting use the bound `/proc` and `/sys` views.\n\n" +
-            "Miauterm maps guest server binds from port 80 to 2080 and 443 to 2443. Loopback clients use the same mapping; connections to remote hosts keep their original ports. Guest services listen on the mapped high ports, which are also shown in local server notifications. For outgoing SSH, Miauterm attempts to install Debian's `openssh-client` during rootfs setup when network access is available. If `ssh` is still missing, run `apt install openssh-client`, then connect with `ssh user@host`. Miauterm does not start an SSH server.\n\n" +
-            "Miauterm checks GitHub Releases only when you tap Settings > Updates & Support > Check for updates. If a newer release exists, Android shows a notification that opens the release page in your browser; APK download and installation remain manual.\n\n" +
-            "This Miauterm version is 0.1.6-coral, with Coral as its release codename.\n\n" +
+            "Miauterm maps guest server binds from port 80 to 2080 and 443 to 2443. Loopback clients use the same mapping; connections to remote hosts keep their original ports. Guest services listen on the mapped high ports, which are also shown in local server notifications. For outgoing SSH, install Debian's `openssh-client` with `apt install openssh-client`, then connect with `ssh user@host`. Miauterm does not install SSH packages automatically or start an SSH server.\n\n" +
+            "Miauterm checks GitHub Releases once a day while the app is in use when notifications are enabled, or when you tap Settings > Updates & Support > Check for updates. If a newer release exists, Android shows a notification that opens the release page in your browser; APK download and installation remain manual.\n\n" +
+            "This Miauterm build is version ${BuildConfig.VERSION_NAME}.\n\n" +
             "The `root` shell identity is simulated by PRoot; it is not Android root. Linux account names do not create separate Android security identities. Miauterm does not start a privileged chroot session.\n"
 
     internal fun prepareRestoredRootfs(context: Context, root: File) {
         verifyRootfs(root)
         prepareHome(root)
         MiautermCommandInstaller.install(context, root)
-        installProot(context, File(context.filesDir, "proot"))
+        verifyRuntimeBinaries(context)
         verifyProotStartsBash(context, root)
         FileInstaller.install(File(root, ".miauterm-version"), expectedVersionMarker(), 420)
     }
 
     private fun verifyProotStartsBash(context: Context, root: File) {
-        val launcher = shellCommand(context)
+        val proot = prootBinary(context).absolutePath
         val shell = shellPath(root)
             ?: throw IllegalStateException(
                 "Cannot verify PRoot startup: no executable shell found in ${root.absolutePath}"
@@ -469,7 +452,7 @@ object DebianRuntime {
                 "/usr/bin/apt --version >/dev/null && " +
                 "/usr/bin/apt-get --version >/dev/null"
         )
-        val process = ProcessBuilder(listOf(launcher) + args.toList())
+        val process = ProcessBuilder(listOf(proot) + args.toList())
             .directory(File(root, "root"))
             .redirectErrorStream(true)
             .apply {
@@ -485,7 +468,7 @@ object DebianRuntime {
         val (output, exitCode) = runProcess(process, 120_000)
         check(exitCode == 0) {
             output.ifEmpty {
-                "PRoot launcher could not start ${shellPath(root)} from ${root.absolutePath} (exit $exitCode)"
+                "PRoot could not start ${shellPath(root)} from ${root.absolutePath} (exit $exitCode)"
             }
         }
     }
@@ -526,53 +509,43 @@ object DebianRuntime {
         return output.toString().trim() to process.waitFor()
     }
 
-    private fun installProot(context: Context, target: File) {
-        if (!target.exists()) target.mkdirs()
-        prootFiles.forEach { name ->
-            val file = File(target, name)
-            val needsCopy = !file.isFile || file.length() == 0L ||
-                ((name == "proot" || name == "loader") && !file.canExecute()) ||
-                (name != "proot" && name != "loader" && !file.canRead())
-            if (needsCopy) {
-                val temporary = File(target, "$name.installing")
-                try {
-                    if (temporary.exists() && !temporary.delete()) {
-                        throw IllegalStateException("Could not clear PRoot runtime file: $name")
-                    }
-                    context.assets.open("$PROOT_ASSET_DIR/$name").use { input ->
-                        java.io.FileOutputStream(temporary).use { output ->
-                            input.copyTo(output)
-                            output.fd.sync()
-                        }
-                    }
-                    if (!ElfLinkerPatcher.atomicReplace(temporary, file)) {
-                        throw IllegalStateException("Could not install PRoot runtime file: $name")
-                    }
-                } finally {
-                    temporary.delete()
-                }
-            }
-            if (name == "proot" || name == "loader") {
-                check(file.setExecutable(true, true) || file.canExecute()) { "Cannot execute PRoot runtime file: $name" }
-            } else {
-                check(file.setReadable(true, true) || file.canRead()) { "Cannot read PRoot runtime file: $name" }
+    private fun nativeLibraryFile(context: Context, name: String): File {
+        val directory = context.applicationInfo.nativeLibraryDir
+        check(!directory.isNullOrBlank()) {
+            "Android did not extract the native runtime for ${GuestArch.current.displayName}"
+        }
+        return File(directory, name)
+    }
+
+    private fun prootBinary(context: Context): File = nativeLibraryFile(context, "libproot.so")
+
+    private fun prootLoader(context: Context): File = nativeLibraryFile(context, "libprootloader.so")
+
+    private fun verifyRuntimeBinaries(context: Context) {
+        for (file in listOf(prootBinary(context), prootLoader(context))) {
+            check(file.isFile && file.length() > 0L && file.canExecute()) {
+                "PRoot runtime is missing or not executable: ${file.absolutePath}. Reinstall the APK."
             }
         }
     }
+
+    private fun runtimeBinariesPresent(context: Context): Boolean = runCatching {
+        verifyRuntimeBinaries(context)
+    }.isSuccess
 
     internal fun verifyRootfs(root: File) {
         validateDebianRootfsIdentity(root)
         repairDebianUsrMergeLinks(root)
         val shell = shellPath(root)
             ?: throw IllegalStateException(
-                "Debian has no valid ARM64 bash or sh at /usr/bin/bash, /bin/bash, /usr/bin/sh, or /bin/sh."
+                "Debian has no valid ${GuestArch.current.displayName} bash or sh at /usr/bin/bash, /bin/bash, /usr/bin/sh, or /bin/sh."
             )
-        check(isArm64Elf(shell)) {
-            "The Debian shell is not a little-endian ARM64 executable"
+        check(isGuestElf(shell)) {
+            "The Debian shell is not a little-endian ${GuestArch.current.displayName} executable"
         }
         val invalidCommand = invalidEssentialCommand(root)
         check(invalidCommand == null) {
-            "Debian command /$invalidCommand is missing, truncated, or not an executable ARM64 binary."
+            "Debian command /$invalidCommand is missing, truncated, or not an executable ${GuestArch.current.displayName} binary."
         }
         check(File(root, "root").isDirectory || File(root, "root").mkdirs()) {
             "Could not prepare /root in Debian"
@@ -599,7 +572,7 @@ object DebianRuntime {
         paths.firstOrNull { path ->
             val command = File(root, path)
             !command.isFile || command.length() < 4096L ||
-                !command.canExecute() || !isArm64Elf(command)
+                !command.canExecute() || !isGuestElf(command)
         }
 
     private fun invalidEssentialCommand(root: File): String? = invalidCommand(root, essentialCommands)
@@ -695,7 +668,7 @@ object DebianRuntime {
             val candidate = File(root, path)
             val symlink = ElfLinkerPatcher.readSymlink(candidate)
             "$path(exists=${candidate.exists()},file=${candidate.isFile},read=${candidate.canRead()}," +
-                "exec=${candidate.canExecute()},arm64=${isArm64Elf(candidate)}," +
+                "exec=${candidate.canExecute()},arch=${isGuestElf(candidate)}," +
                 "link=${symlink ?: "none"})"
         }
 
@@ -704,7 +677,7 @@ object DebianRuntime {
             .map { File(root, it) }
         candidates.firstOrNull { it.isFile && it.canExecute() }?.let { return it }
 
-        val repairable = candidates.firstOrNull { it.isFile && isArm64Elf(it) } ?: return null
+        val repairable = candidates.firstOrNull { it.isFile && isGuestElf(it) } ?: return null
         if (repairable.setExecutable(true, true) || repairable.canExecute()) {
             Log.w(TAG, "Restored execute permission on Linux shell ${repairable.absolutePath}")
             return repairable
@@ -713,7 +686,7 @@ object DebianRuntime {
         return null
     }
 
-    private fun isArm64Elf(file: File): Boolean = runCatching {
+    private fun isGuestElf(file: File): Boolean = runCatching {
         val header = ByteArray(20)
         file.inputStream().use { input ->
             var read = 0
@@ -722,10 +695,7 @@ object DebianRuntime {
                 if (count < 0) break
                 read += count
             }
-            read == header.size && header[0] == 0x7f.toByte() &&
-                header[1] == 'E'.code.toByte() && header[2] == 'L'.code.toByte() &&
-                header[3] == 'F'.code.toByte() && header[4] == 2.toByte() &&
-                header[5] == 1.toByte() && header[18] == 183.toByte() && header[19] == 0.toByte()
+            read == header.size && GuestArch.current.matchesElfHeader(header)
         }
     }.getOrDefault(false)
 
@@ -740,35 +710,34 @@ object DebianRuntime {
             ?.takeIf { it.isNotBlank() }
     }
 
-    @Synchronized
-    fun shellCommand(context: Context): String {
-        val prootDir = File(context.filesDir, "proot")
-        val launcher = File(prootDir, "launcher.sh")
+    data class LaunchCommand(val command: String, val arguments: Array<String>)
+
+    fun launchCommand(context: Context, prootArguments: Array<String>): LaunchCommand {
+        verifyRuntimeBinaries(context)
+        val proot = prootBinary(context)
+        if (!diagnosticsEnabled(context)) {
+            return LaunchCommand(proot.absolutePath, prootArguments)
+        }
         val log = prootLog(context)
-        val proot = File(prootDir, "proot").absolutePath
-        val loader = File(prootDir, "loader").absolutePath
-        val cache = File(context.cacheDir, "proot-tmp").absolutePath
-        FileInstaller.install(
-            launcher,
-            "#!/system/bin/sh\n" +
-                "LOG_FILE='${shellQuote(log.absolutePath)}'\n" +
-                "if [ -f \"\$LOG_FILE\" ] && [ \"$(/system/bin/wc -c < \"\$LOG_FILE\")\" -gt ${LOG_LIMIT} ]; then : > \"\$LOG_FILE\"; fi\n" +
-                "export PROOT_LOADER='${shellQuote(loader)}'\n" +
-                "export PROOT_TMP_DIR='${shellQuote(cache)}'\n" +
-                "export LD_LIBRARY_PATH='${shellQuote(prootDir.absolutePath)}'\n" +
+        log.parentFile?.mkdirs()
+        val cache = File(context.cacheDir, "proot-tmp").apply { mkdirs() }
+        val loader = prootLoader(context)
+        val script =
+            "LOG_FILE='${shellQuote(log.absolutePath)}'\n" +
+                "if [ -f \"\$LOG_FILE\" ] && [ \"$(/system/bin/wc -c < \"\$LOG_FILE\")\" -gt $LOG_LIMIT ]; then : > \"\$LOG_FILE\"; fi\n" +
+                "export PROOT_LOADER='${shellQuote(loader.absolutePath)}'\n" +
+                "export PROOT_TMP_DIR='${shellQuote(cache.absolutePath)}'\n" +
                 "if [ \"\$MIAUTERM_PROOT_DIAGNOSTICS\" = 1 ]; then\n" +
                 "  FIFO=\"\$PROOT_TMP_DIR/proot-log-\$\$\"\n" +
                 "  if /system/bin/mkfifo \"\$FIFO\" 2>/dev/null; then\n" +
                 "    /system/bin/tee -a \"\$LOG_FILE\" < \"\$FIFO\" >&2 & LOGGER=$!\n" +
-                "    '${shellQuote(proot)}' -v 2 \"\$@\" 2>\"\$FIFO\"; STATUS=$?\n" +
+                "    '${shellQuote(proot.absolutePath)}' -v 2 \"\$@\" 2>\"\$FIFO\"; STATUS=$?\n" +
                 "    wait \$LOGGER; /system/bin/rm -f \"\$FIFO\"; exit \$STATUS\n" +
                 "  fi\n" +
-                "  exec '${shellQuote(proot)}' -v 2 \"\$@\"\n" +
+                "  exec '${shellQuote(proot.absolutePath)}' -v 2 \"\$@\"\n" +
                 "fi\n" +
-                "exec '${shellQuote(proot)}' \"\$@\"\n",
-            493
-        )
-        return launcher.absolutePath
+                "exec '${shellQuote(proot.absolutePath)}' \"\$@\"\n"
+        return LaunchCommand("/system/bin/sh", arrayOf("-c", script, "miauterm") + prootArguments)
     }
 
     private fun shellQuote(value: String): String = value.replace("'", "'\\''")
@@ -806,7 +775,7 @@ object DebianRuntime {
         MiautermCommandInstaller.removeLegacySu(rootfs)
         migrateManagedReadme(rootfs, File(rootfs, "root"))
         updateHostnameFile(rootfs, configuredHostname(context))
-        updateAndroidHostFile(rootfs, context)
+        updateAndroidHostFile(rootfs)
         updateResolvConf(rootfs, networkDnsServers(context), customDnsServers(context))
         scheduleResolverUpdate(context, rootfs)
         lastResolverSummary?.let { recordRuntimeEvent(context, it) }
@@ -873,19 +842,19 @@ object DebianRuntime {
     private fun installPortRemapLibrary(context: Context, root: File): Boolean = runCatching {
         val rootPath = root.canonicalFile
         val env = File(rootPath, "usr/bin/env")
-        check(env.isFile && env.canExecute() && isArm64Elf(env)) {
-            "Debian /usr/bin/env is unavailable; guest port mapping is disabled"
+        check(env.isFile && env.canExecute() && isGuestElf(env)) {
+            "Debian /usr/bin/env is unavailable for ${GuestArch.current.displayName}; guest port mapping is disabled"
         }
         val library = File(rootPath, PORT_REMAP_GUEST_PATH.removePrefix("/"))
         var parent = library.parentFile ?: error("Invalid port map library path")
-        while (parent != rootPath && parent != null) {
+        while (parent != rootPath) {
             check(!ElfLinkerPatcher.isSymlink(parent)) { "Port map directory is a symlink: ${parent.path}" }
             check(parent.canonicalFile.path.startsWith(rootPath.path + File.separator)) {
                 "Port map directory leaves the Debian root filesystem"
             }
-            parent = parent.parentFile
+            parent = parent.parentFile ?: error("Port map directory leaves the Debian root filesystem")
         }
-        val bytes = context.assets.open(PORT_REMAP_ASSET).use { it.readBytes() }
+        val bytes = context.assets.open(GuestArch.current.portRemapAsset).use { it.readBytes() }
         FileInstaller.install(library, bytes, 420)
         check(FileInstaller.holds(library, bytes)) { "Port map library verification failed" }
         recordRuntimeEvent(context, "Guest ports 80 and 443 are mapped to 2080 and 2443")
@@ -1111,22 +1080,6 @@ object DebianRuntime {
         return InetAddress.getByAddress(bytes) as? Inet4Address
     }
 
-    internal fun enforceRepositoryHttps(root: File) {
-        val apt = File(root, "etc/apt")
-        val sourceFiles = buildList {
-            add(File(apt, "sources.list").takeIf { it.isFile })
-            File(apt, "sources.list.d").listFiles()
-                ?.filter { it.isFile && (it.extension == "list" || it.extension == "sources") }
-                ?.forEach(::add)
-        }.filterNotNull()
-        val insecureDebianUrl = Regex("(?i)http://((?:[a-z0-9-]+\\.)*debian\\.org)(?=[:/\\s])")
-        sourceFiles.filterNot(ElfLinkerPatcher::isSymlink).forEach { source ->
-            val current = runCatching { source.readText() }.getOrNull() ?: return@forEach
-            val updated = insecureDebianUrl.replace(current, "https://$1")
-            if (updated != current) FileInstaller.install(source, updated, 420)
-        }
-    }
-
     internal fun parseCustomDnsServers(value: String): List<String> {
         val entries = value.split(Regex("[,;\\s]+")).filter(String::isNotBlank)
         require(entries.size <= 3) { "at most three DNS addresses are supported" }
@@ -1140,10 +1093,14 @@ object DebianRuntime {
                 val validIpv4 = octets.size == 4 && octets.all { it != null && it in 0..255 }
                 if (validIpv4) InetAddress.getByAddress(octets.map { it!!.toByte() }.toByteArray()) else null
             }
-            require(address != null && !address.isAnyLocalAddress && !address.isLoopbackAddress) {
+            val parsedAddress = requireNotNull(address) {
                 "DNS entries must be valid non-local IP addresses"
             }
-            address.hostAddress.substringBefore('%')
+            require(!parsedAddress.isAnyLocalAddress && !parsedAddress.isLoopbackAddress) {
+                "DNS entries must be valid non-local IP addresses"
+            }
+            parsedAddress.hostAddress?.substringBefore('%')
+                ?: error("DNS entry has no textual address")
         }.distinct()
     }
 
@@ -1174,7 +1131,7 @@ object DebianRuntime {
         }
     }
 
-    private fun updateAndroidHostFile(root: File, context: Context) {
+    private fun updateAndroidHostFile(root: File) {
         val etc = File(root, "etc")
         if (ElfLinkerPatcher.isSymlink(etc) || !etc.isDirectory) return
         val hostFile = File(etc, "miauterm-android-host")
@@ -1189,7 +1146,7 @@ object DebianRuntime {
         if (customDnsServers.isNotEmpty()) return customDnsServers.distinct().take(3)
         val androidServers = dnsServers
             .filterNot { it.isLoopbackAddress || it.isAnyLocalAddress }
-            .map { it.hostAddress.substringBefore('%') }
+            .mapNotNull { it.hostAddress?.substringBefore('%')?.takeIf(String::isNotBlank) }
         return (androidServers.take(1) + FALLBACK_DNS_SERVERS).distinct().take(3)
     }
 
@@ -1218,15 +1175,6 @@ object DebianRuntime {
         if (updated == current) return false
         return FileInstaller.install(resolvConf, updated, 420)
     }
-
-    internal fun verifyNetworkCommands(root: File) {
-        val invalidCommand = invalidNetworkCommand(root)
-        check(invalidCommand == null) {
-            "Debian network command /$invalidCommand is missing, truncated, or not an executable ARM64 binary."
-        }
-    }
-
-    private fun invalidNetworkCommand(root: File): String? = invalidCommand(root, networkCommands)
 
     private fun networkDnsServers(context: Context): List<InetAddress> {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -1281,12 +1229,12 @@ object DebianRuntime {
     const val PREF_SHARED_FOLDER_ACCESS = "shared_folder_access_enabled"
 
     fun hasSharedFolderPermission(context: Context): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return true
-        val granted = android.content.pm.PackageManager.PERMISSION_GRANTED
-        val readGranted = context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == granted
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) readGranted else {
-            readGranted && context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == granted
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return AndroidEnvironment.isExternalStorageManager()
         }
+        val granted = android.content.pm.PackageManager.PERMISSION_GRANTED
+        return context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == granted &&
+            context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == granted
     }
 
     fun isSharedFolderAccessEnabled(context: Context): Boolean {
@@ -1303,7 +1251,6 @@ object DebianRuntime {
     }
 
     fun environment(context: Context, failsafe: Boolean = false, rootfs: File = Environment.getMiautermRoot(context), accountOverride: LinuxAccount? = null): Array<String> {
-        val proot = File(context.filesDir, "proot")
         val prootTemp = File(context.cacheDir, "proot-tmp").apply { mkdirs() }
         val tz = java.util.TimeZone.getDefault().id
         val account = accountOverride ?: selectedAccount(context, rootfs)
@@ -1323,9 +1270,8 @@ object DebianRuntime {
             "DEBIAN_FRONTEND=noninteractive",
             "TMPDIR=/tmp",
             "TZ=$tz",
-            "PROOT_LOADER=${File(proot, "loader").absolutePath}",
+            "PROOT_LOADER=${prootLoader(context).absolutePath}",
             "PROOT_TMP_DIR=${prootTemp.absolutePath}",
-            "LD_LIBRARY_PATH=${proot.absolutePath}",
             "MIAUTERM_PROOT_DIAGNOSTICS=${if (diagnosticsEnabled(context)) 1 else 0}"
         ) + if (failsafe) arrayOf("PROOT_NO_SECCOMP=1") else emptyArray()
     }

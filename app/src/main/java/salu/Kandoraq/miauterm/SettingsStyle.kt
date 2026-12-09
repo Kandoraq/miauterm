@@ -12,6 +12,8 @@ import salu.Kandoraq.miauterm.view.Chrome
 
 internal class SettingsStyle(private val fragment: PreferenceFragmentCompat) {
 
+    private val mediumTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
     fun install() {
         val p = Chrome.palette
         fragment.setDivider(null)
@@ -38,28 +40,29 @@ internal class SettingsStyle(private val fragment: PreferenceFragmentCompat) {
         val summary = view.findViewById<TextView>(android.R.id.summary)
         val switch = view.findViewById<View>(androidx.preference.R.id.switchWidget) as? SwitchCompat
         val icon = view.findViewById<ImageView>(android.R.id.icon)
-        val isCategory = summary == null && (icon == null || icon.visibility != View.VISIBLE)
+        val hasSummary = summary != null && summary.visibility == View.VISIBLE && !summary.text.isNullOrBlank()
+        val hasIcon = icon != null && icon.visibility == View.VISIBLE
 
-        if (isCategory) {
+        view.minimumHeight = 0
+        if (!hasSummary && !hasIcon) {
             view.background = Chrome.flatPressable(p.bg, p.bg)
-            title?.setTextColor(p.accent)
-            title?.textSize = 13f
-            title?.setTypeface(null, Typeface.BOLD)
-            title?.setPadding(0, (10 * density).toInt(), 0, (6 * density).toInt())
+            title?.setTextColor(p.textDim)
+            title?.textSize = 12f
+            title?.setTypeface(mediumTypeface)
+            title?.setPadding(0, (16 * density).toInt(), 0, (8 * density).toInt())
             return
         }
 
-        val padding = (14 * density).toInt()
-        view.setPadding(padding, (9 * density).toInt(), padding, (9 * density).toInt())
+        view.setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
         view.elevation = 0f
         view.background = Chrome.flatPressable(p.bg, p.raised)
 
         title?.setTextColor(forState(p.text))
         title?.textSize = 15f
-        title?.setTypeface(null, Typeface.BOLD)
-        summary?.setTextColor(forState(p.textDim))
+        title?.setTypeface(mediumTypeface)
+        summary?.setTextColor(forState(p.textFaint))
         summary?.textSize = 13f
-        icon?.imageTintList = ColorStateList.valueOf(p.accent)
+        icon?.imageTintList = ColorStateList.valueOf(p.textFaint)
         icon?.layoutParams?.let { params ->
             params.width = (24 * density).toInt()
             params.height = (24 * density).toInt()
@@ -67,15 +70,8 @@ internal class SettingsStyle(private val fragment: PreferenceFragmentCompat) {
         }
         if (switch != null) {
             val checked = intArrayOf(android.R.attr.state_checked)
-            val squareRadius = 2 * density
             switch.showText = false
-            switch.thumbDrawable = Chrome.rounded(p.textDim, squareRadius).apply {
-                setSize((18 * density).toInt(), (18 * density).toInt())
-            }
-            switch.trackDrawable = Chrome.rounded(p.outline, squareRadius).apply {
-                setSize((38 * density).toInt(), (20 * density).toInt())
-            }
-            switch.thumbTintList = ColorStateList(arrayOf(checked, intArrayOf()), intArrayOf(p.accent, p.textDim))
+            switch.thumbTintList = ColorStateList(arrayOf(checked, intArrayOf()), intArrayOf(p.accent, p.textFaint))
             switch.trackTintList = ColorStateList(
                 arrayOf(checked, intArrayOf()),
                 intArrayOf(p.accentSoft, p.raisedHigh)

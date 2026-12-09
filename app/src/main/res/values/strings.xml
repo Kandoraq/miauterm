@@ -7,7 +7,7 @@
     <string name="shortcut_failsafe_long" translatable="false">Open a failsafe shell</string>
     <string name="shortcut_settings" translatable="false">Settings</string>
     <string name="shortcut_settings_long" translatable="false">Open Miauterm settings</string>
-    <string name="settings_title">Miauterm Settings</string>
+    <string name="settings_title">Settings</string>
 
     <!-- Generic buttons -->
     <string name="yes">Yes</string>
@@ -57,8 +57,6 @@
     <string name="session_label">session %1$d</string>
     <string name="max_sessions_reached" translatable="false">Miauterm supports up to 8 sessions.</string>
     <string name="close_session">Close session</string>
-    <string name="session_tab_close" translatable="false">✕</string>
-    <string name="session_tab_add" translatable="false">+</string>
     <string name="settings_linux_system_fallback" translatable="false">Linux system</string>
     <string name="files_android_folder" translatable="false">android</string>
     <string name="exit_confirm_title">Exit Session</string>
@@ -71,7 +69,8 @@
     <string name="search_close">Close search</string>
 
     <!-- First start -->
-    <string name="bootstrap_progress">Preparing Debian…\nExtracting the root filesystem…</string>
+    <string name="bootstrap_title">Preparing Debian</string>
+    <string name="bootstrap_progress">Extracting the root filesystem</string>
     <string name="debian_install_failed" translatable="false">Could not install Debian. Free up storage and restart Miauterm.</string>
     <string name="debian_install_failed_details" translatable="false">Debian could not start: %1$s</string>
 
@@ -143,7 +142,7 @@
     <string name="pref_keep_screen_on_title">Keep Screen On</string>
     <string name="pref_keep_screen_on_summary">Prevent the display from turning off while terminal is active</string>
     <string name="pref_secure_screen_title">Secure Screen</string>
-    <string name="pref_secure_screen_summary">Block screenshots and hide app content in recent tasks (FLAG_SECURE)</string>
+    <string name="pref_secure_screen_summary">Block screenshots and hide app content in recent tasks</string>
 
 
     <string name="pref_cat_notifications">Notifications &amp; Clipboard</string>
@@ -198,7 +197,7 @@
     <string name="update_notification_text" translatable="false">Miauterm %1$s is available. Tap to view the release and download it in your browser.</string>
     <string name="github_updates_channel_name" translatable="false">GitHub updates</string>
     <string name="github_updates_channel_description" translatable="false">Notifications when a newer Miauterm release is found.</string>
-    <string name="about_description" translatable="false">Debian 13 ARM64 runs in an Android app sandbox through PRoot.</string>
+    <string name="about_description" translatable="false">Debian 13 %1$s runs in an Android app sandbox through PRoot.</string>
     <string name="about_fork" translatable="false">Miauterm is an independent fork of Cortex Terminal. It replaces the upstream Ubuntu runtime with Debian and PRoot.</string>
     <string name="about_codename" translatable="false">Release codename: Coral.</string>
     <string name="about_repository_link" translatable="false">Miauterm on GitHub</string>
@@ -210,9 +209,6 @@
     <string name="proot_log_empty">There are no PRoot diagnostics yet.</string>
     <string name="proot_log_cleared">PRoot log cleared</string>
     <string name="proot_log_clear_failed">Could not clear the PRoot log</string>
-    <string name="rootfs_remove_confirm_title">Delete %1$s?</string>
-    <string name="rootfs_remove_confirm_message">This permanently deletes Debian and its files. Miauterm will not reinstall it after deletion. To restore the bundled Debian system, clear Miauterm app data in Android settings.</string>
-    <string name="rootfs_remove_done">Debian was deleted.</string>
     <string name="close">Close</string>
     <string name="debian_reset_confirm_title">Reset %1$s?</string>
     <string name="debian_reset_confirm_message">Reset replaces Debian with the bundled original and removes packages and files added since installation. The selected Linux user and Debian hostname return to defaults; custom DNS and other Miauterm settings stay unchanged. Export a backup first if you need to keep Debian files.</string>
@@ -233,17 +229,15 @@
     <string name="about_version" translatable="false">Version %1$s</string>
     <string name="files_title">Linux files</string>
     <string name="files_locations">Locations</string>
-    <string name="files_locations_summary">Browse the Debian filesystem and, when allowed, shared Android folders.</string>
+    <string name="files_locations_summary">Debian root filesystem and shared Android folders.</string>
     <string name="files_debian_location">Debian root filesystem · proot</string>
     <string name="files_android_location">Shared Android folders inside Debian</string>
-    <string name="files_read_only">READ ONLY</string>
-    <string name="files_writable">WRITABLE</string>
-    <string name="files_symlink">LINK</string>
+    <string name="files_symlink">Symlink</string>
     <string name="files_unavailable">Unable to open this folder.</string>
     <string name="files_mode_summary">Permissions: %1$04o</string>
     <string name="files_folder_type">Folder</string>
     <string name="files_entry_details">%1$s · %2$s · %3$s</string>
-    <string name="files_directory_summary">%1$d items · Open an entry or use its actions menu</string>
+    <string name="files_directory_summary">%1$d items</string>
     <string name="files_empty">This folder is empty.</string>
     <string name="files_list_error">Could not read this folder.</string>
     <string name="files_more_actions">Actions for %1$s</string>
@@ -274,8 +268,6 @@
     <string name="pref_cat_updates_support" translatable="false">Updates &amp; Support</string>
     <string name="pref_bug_report_title">Send a bug report</string>
 
-    <string name="bug_report_chooser">Send the bug report with</string>
-    <string name="bug_report_failed">The bug report could not be made: %1$s</string>
     <string name="bug_report_open_failed">Could not open GitHub Issues.</string>
 
     <!-- Settings choices -->
@@ -301,8 +293,8 @@
     <string name="extra_keys_error">~/.config/miauterm/keys: %1$s. The default keys are shown.</string>
     <string name="pref_cat_sessions">Sessions</string>
     <string name="pref_restore_sessions_title">Restore sessions</string>
-    <string name="pref_restore_sessions_summary">When Android ends Miauterm, its sessions come back at the next start, in their folders and with the end of their output (the programs in them start anew)</string>
-    <string name="session_restored">restored: Android had ended Miauterm, the programs that ran here have stopped</string>
+    <string name="pref_restore_sessions_summary">Bring sessions back in their folders after Android stops Miauterm; the programs in them restart.</string>
+    <string name="session_restored">restored: earlier programs have stopped</string>
     <string name="servers_channel_name">Local web servers</string>
     <string name="servers_channel_description">Web servers that programs in Miauterm start, to open them in the browser</string>
     <string name="server_notification_title">%1$s serves web pages on port %2$d</string>

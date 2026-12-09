@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [29])
 class SharedFolderAccessTest {
     private lateinit var application: Application
 

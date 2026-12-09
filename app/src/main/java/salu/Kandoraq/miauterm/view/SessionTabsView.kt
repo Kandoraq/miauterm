@@ -1,6 +1,7 @@
 package salu.Kandoraq.miauterm.view
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -8,6 +9,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import salu.Kandoraq.Miauterm.R
@@ -28,7 +30,7 @@ class SessionTabsView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val scroll = HorizontalScrollView(context)
     private val strip = LinearLayout(context)
-    private val newButton = TextView(context)
+    private val newButton = ImageView(context)
     private var tabs: List<Tab> = emptyList()
     private var active = -1
     private var canAddSessions = true
@@ -43,14 +45,13 @@ class SessionTabsView @JvmOverloads constructor(
         scroll.overScrollMode = OVER_SCROLL_NEVER
         strip.orientation = HORIZONTAL
         strip.gravity = Gravity.CENTER_VERTICAL
-        strip.setPadding(dp(6), 0, dp(2), 0)
+        strip.setPadding(dp(8), 0, dp(4), 0)
         scroll.addView(strip, android.widget.FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 
-        newButton.text = context.getString(R.string.session_tab_add)
-        newButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-        newButton.typeface = Typeface.MONOSPACE
-        newButton.gravity = Gravity.CENTER
+        newButton.setImageResource(R.drawable.ic_add)
+        newButton.scaleType = ImageView.ScaleType.FIT_CENTER
+        newButton.setPadding(dp(14), dp(14), dp(14), dp(14))
         newButton.contentDescription = context.getString(R.string.drawer_new_session)
         newButton.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -77,12 +78,11 @@ class SessionTabsView @JvmOverloads constructor(
         val p = Chrome.palette
         val scrollX = scroll.scrollX
         setBackgroundColor(p.bar)
-        newButton.setTextColor(p.accent)
         newButton.background = null
-        newButton.setTextColor(android.content.res.ColorStateList(
+        newButton.imageTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
             intArrayOf(p.accent, p.textDim)
-        ))
+        )
         rebuild()
         scroll.post { scroll.scrollTo(scrollX, 0) }
     }
@@ -101,12 +101,12 @@ class SessionTabsView @JvmOverloads constructor(
         }
     }
 
-    private fun text(label: String, sp: Float, color: Int, bold: Boolean): TextView =
+    private fun label(text: String, sp: Float, color: Int): TextView =
         TextView(context).apply {
-            text = label
+            this.text = text
             setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
             setTextColor(color)
-            typeface = if (bold) Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) else Typeface.MONOSPACE
+            typeface = Typeface.MONOSPACE
             includeFontPadding = false
             gravity = Gravity.CENTER_VERTICAL
         }
@@ -117,7 +117,7 @@ class SessionTabsView @JvmOverloads constructor(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(48)
-            setPadding(dp(10), 0, dp(if (isActive) 3 else 10), 0)
+            setPadding(dp(12), 0, dp(if (isActive) 2 else 12), 0)
             background = Chrome.flatPressable(if (isActive) p.raised else p.bar, p.raisedHigh)
             isClickable = true
             isFocusable = true
@@ -132,28 +132,28 @@ class SessionTabsView @JvmOverloads constructor(
                 true
             }
         }
-        row.addView(text(tab.title, 12f, if (isActive) p.accent else p.textDim, false))
+        row.addView(label(tab.title, 12f, if (isActive) p.accent else p.textDim))
         if (isActive) {
-            val close = text(context.getString(R.string.session_tab_close), 12f, p.textDim, false).apply {
-                gravity = Gravity.CENTER
+            val close = ImageView(context).apply {
+                setImageResource(R.drawable.ic_close)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(14), dp(14), dp(14), dp(14))
                 contentDescription = context.getString(R.string.close_session)
-                minimumWidth = dp(48)
-                minimumHeight = dp(48)
+                background = null
+                imageTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+                    intArrayOf(p.danger, p.textFaint)
+                )
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     onClose?.invoke(index)
                 }
-                background = null
-                setTextColor(android.content.res.ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
-                    intArrayOf(p.danger, p.textDim)
-                ))
             }
             row.addView(close, LayoutParams(dp(48), dp(48)).apply { marginStart = dp(2) })
         }
         row.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(48)).apply {
-            marginStart = dp(2)
-            marginEnd = dp(2)
+            marginStart = dp(4)
+            marginEnd = dp(4)
         }
         return row
     }
