@@ -51,13 +51,13 @@ class SessionTabsView @JvmOverloads constructor(
 
         newButton.setImageResource(R.drawable.ic_add)
         newButton.scaleType = ImageView.ScaleType.FIT_CENTER
-        newButton.setPadding(dp(14), dp(14), dp(14), dp(14))
+        newButton.setPadding(dp(12), dp(12), dp(12), dp(12))
         newButton.contentDescription = context.getString(R.string.drawer_new_session)
         newButton.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             onNew?.invoke()
         }
-        addView(newButton, LayoutParams(dp(48), LayoutParams.MATCH_PARENT))
+        addView(newButton, LayoutParams(dp(40), LayoutParams.MATCH_PARENT))
         applyPalette()
     }
 
@@ -116,7 +116,7 @@ class SessionTabsView @JvmOverloads constructor(
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(48)
+            minimumHeight = dp(40)
             setPadding(dp(12), 0, dp(if (isActive) 2 else 12), 0)
             background = Chrome.flatPressable(if (isActive) p.raised else p.bar, p.raisedHigh)
             isClickable = true
@@ -137,7 +137,7 @@ class SessionTabsView @JvmOverloads constructor(
             val close = ImageView(context).apply {
                 setImageResource(R.drawable.ic_close)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(14), dp(14), dp(14), dp(14))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
                 contentDescription = context.getString(R.string.close_session)
                 background = null
                 imageTintList = ColorStateList(
@@ -149,9 +149,9 @@ class SessionTabsView @JvmOverloads constructor(
                     onClose?.invoke(index)
                 }
             }
-            row.addView(close, LayoutParams(dp(48), dp(48)).apply { marginStart = dp(2) })
+            row.addView(close, LayoutParams(dp(40), dp(40)).apply { marginStart = dp(2) })
         }
-        row.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(48)).apply {
+        row.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(40)).apply {
             marginStart = dp(4)
             marginEnd = dp(4)
         }

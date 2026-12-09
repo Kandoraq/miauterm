@@ -1424,7 +1424,7 @@ class TerminalView @JvmOverloads constructor(
         layout.addView(divider())
         layout.addView(createButton(R.string.action_select_all) { selectAllText() })
 
-        val popup = PopupWindow(layout, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+        val popup = PopupWindow(layout, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
             isOutsideTouchable = false
             elevation = 0f
         }
