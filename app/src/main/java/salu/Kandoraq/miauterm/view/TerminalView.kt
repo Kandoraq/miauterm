@@ -1404,7 +1404,7 @@ class TerminalView @JvmOverloads constructor(
         val createButton = { label: Int, onClick: () -> Unit ->
             TextView(context).apply {
                 setText(label)
-                setTextColor(p.text)
+                setTextColor(p.textDim)
                 textSize = 14f
                 typeface = Typeface.DEFAULT
                 val hPad = (16 * density).toInt()
@@ -1426,6 +1426,7 @@ class TerminalView @JvmOverloads constructor(
 
         val popup = PopupWindow(layout, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
             isOutsideTouchable = false
+            elevation = 0f
         }
         actionPopup = popup
 

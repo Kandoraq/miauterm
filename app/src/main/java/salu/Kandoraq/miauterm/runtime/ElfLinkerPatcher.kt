@@ -33,7 +33,12 @@ object ElfLinkerPatcher {
         "usr/lib/arm-linux-gnueabihf/ld-2.39.so",
         "lib/ld-linux-armhf.so.3",
         "lib/arm-linux-gnueabihf/ld-linux-armhf.so.3",
-        "usr/lib/ld-linux-armhf.so.3"
+        "usr/lib/ld-linux-armhf.so.3",
+        "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "lib64/ld-linux-x86-64.so.2",
+        "lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "usr/lib64/ld-linux-x86-64.so.2",
+        "usr/lib/ld-linux-x86-64.so.2"
     )
 
     internal fun isSymlink(file: File): Boolean {
@@ -112,70 +117,56 @@ object ElfLinkerPatcher {
         return null
     }
 
+    private class LinkerLayout(val dirPath: String, val linkName: String, val directPath: String)
+
+    private val LINKER_LAYOUTS = listOf(
+        LinkerLayout("usr/lib/aarch64-linux-gnu", "ld-linux-aarch64.so.1", "lib/ld-linux-aarch64.so.1"),
+        LinkerLayout("usr/lib/arm-linux-gnueabihf", "ld-linux-armhf.so.3", "lib/ld-linux-armhf.so.3"),
+        LinkerLayout("usr/lib/x86_64-linux-gnu", "ld-linux-x86-64.so.2", "lib64/ld-linux-x86-64.so.2")
+    )
+
     fun ensureDynamicLinkerSymlinks(root: File) {
         try {
-
-            val ld64Real = File(root, "usr/lib/aarch64-linux-gnu/ld-2.39.so")
-            val ld64Link = File(root, "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1")
-            if (ld64Real.exists()) {
-                ld64Real.setExecutable(true, true)
-                ld64Real.setReadable(true, true)
-                ld64Real.setWritable(true, true)
-                try { Os.chmod(ld64Real.absolutePath, 448) } catch (e: Exception) { Log.w(TAG, "chmod failed: ${e.message}") }
-                if (!ld64Link.exists() && !isSymlink(ld64Link)) {
-                    createSymlink("ld-2.39.so", ld64Link)
+            for (layout in LINKER_LAYOUTS) {
+                val dir = File(root, layout.dirPath)
+                if (!dir.isDirectory) continue
+                val link = File(dir, layout.linkName)
+                val real = linkerTarget(dir, link) ?: continue
+                makeExecutable(real)
+                if (!link.exists() && !isSymlink(link)) {
+                    createSymlink(real.name, link)
                 }
-                ld64Link.setExecutable(true, true)
-                ld64Link.setReadable(true, true)
-                ld64Link.setWritable(true, true)
-                try { Os.chmod(ld64Link.absolutePath, 448) } catch (e: Exception) { Log.w(TAG, "chmod failed: ${e.message}") }
-            }
+                makeExecutable(link)
 
-            val ld32Real = File(root, "usr/lib/arm-linux-gnueabihf/ld-2.39.so")
-            val ld32Link = File(root, "usr/lib/arm-linux-gnueabihf/ld-linux-armhf.so.3")
-            if (ld32Real.exists()) {
-                ld32Real.setExecutable(true, true)
-                ld32Real.setReadable(true, true)
-                ld32Real.setWritable(true, true)
-                try { Os.chmod(ld32Real.absolutePath, 448) } catch (e: Exception) { Log.w(TAG, "chmod failed: ${e.message}") }
-                if (!ld32Link.exists() && !isSymlink(ld32Link)) {
-                    createSymlink("ld-2.39.so", ld32Link)
-                }
-                ld32Link.setExecutable(true, true)
-                ld32Link.setReadable(true, true)
-                ld32Link.setWritable(true, true)
-                try { Os.chmod(ld32Link.absolutePath, 448) } catch (e: Exception) { Log.w(TAG, "chmod failed: ${e.message}") }
-            }
-
-            val libDir = File(root, "lib")
-            if (libDir.exists() && !isSymlink(libDir)) {
-                val direct64 = File(libDir, "ld-linux-aarch64.so.1")
-                if (!direct64.exists() && !isSymlink(direct64)) {
-                    val src = if (ld64Link.exists()) ld64Link else if (ld64Real.exists()) ld64Real else null
-                    if (src != null) {
-                        val linkTarget = src.relativeTo(libDir).invariantSeparatorsPath
-                        createSymlink(linkTarget, direct64)
-                        direct64.setExecutable(true, true)
-                        direct64.setReadable(true, true)
-                        direct64.setWritable(true, true)
-                        try { Os.chmod(direct64.absolutePath, 448) } catch (e: Exception) { Log.w(TAG, "chmod failed: ${e.message}") }
-                    }
-                }
-                val direct32 = File(libDir, "ld-linux-armhf.so.3")
-                if (!direct32.exists() && !isSymlink(direct32)) {
-                    val src = if (ld32Link.exists()) ld32Link else if (ld32Real.exists()) ld32Real else null
-                    if (src != null) {
-                        val linkTarget = src.relativeTo(libDir).invariantSeparatorsPath
-                        createSymlink(linkTarget, direct32)
-                        direct32.setExecutable(true, true)
-                        direct32.setReadable(true, true)
-                        direct32.setWritable(true, true)
-                        try { Os.chmod(direct32.absolutePath, 448) } catch (e: Exception) { Log.w(TAG, "chmod failed: ${e.message}") }
-                    }
+                val direct = File(root, layout.directPath)
+                val directParent = direct.parentFile ?: continue
+                if (directParent.exists() && !isSymlink(directParent) && !direct.exists() && !isSymlink(direct)) {
+                    createSymlink(link.relativeTo(directParent).invariantSeparatorsPath, direct)
+                    makeExecutable(direct)
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to ensure dynamic linker symlinks", e)
+        }
+    }
+
+    private fun linkerTarget(dir: File, link: File): File? {
+        if (link.exists()) {
+            return runCatching { link.canonicalFile }.getOrNull()?.takeIf { it.isFile }
+        }
+        return dir.listFiles()
+            ?.filter { it.isFile && !isSymlink(it) && it.name.startsWith("ld-2.") && it.name.endsWith(".so") }
+            ?.maxByOrNull { it.name }
+    }
+
+    private fun makeExecutable(file: File) {
+        file.setExecutable(true, true)
+        file.setReadable(true, true)
+        file.setWritable(true, true)
+        try {
+            Os.chmod(file.absolutePath, 448)
+        } catch (e: Exception) {
+            Log.w(TAG, "chmod failed: ${e.message}")
         }
     }
 
