@@ -96,31 +96,7 @@
     <string name="github_releases_title">Miauterm releases</string>
     <string name="github_releases_private_message">This project is private. Sign in to GitHub in your browser to view releases and download the APK.</string>
     <string name="github_releases_open">Open GitHub</string>
-    <string name="update_check_failed">Update check failed: %1$s</string>
-    <string name="update_server_code">Server responded with code %1$d</string>
-    <string name="update_no_asset">No compatible APK asset found in release</string>
-    <string name="update_connect_failed">Failed to connect to GitHub</string>
-    <string name="update_allow_unknown_sources">Please allow Miauterm to install unknown apps</string>
     <string name="update_available_title" translatable="false">Miauterm update available</string>
-    <string name="update_available_message">A new version of Miauterm is available.\n\nCurrent version: %1$s\nLatest version: %2$s\n\n</string>
-    <string name="update_whats_new">What\'s New:\n</string>
-    <string name="update_button_update">Update</string>
-    <string name="update_up_to_date_message">Miauterm is up to date</string>
-    <string name="update_settings_open_failed">Failed to open settings: %1$s</string>
-    <string name="update_temp_file_failed">Failed to create temporary update file</string>
-    <string name="update_preparing">Preparing update…</string>
-    <string name="update_connecting">Connecting to download server…</string>
-    <string name="update_downloading_title">Downloading Update</string>
-    <string name="update_downloading_file">Downloading %1$s…</string>
-    <string name="update_progress">%1$d%% (%2$s MB / %3$s MB)</string>
-    <string name="update_download_failed_title">Update Download Failed</string>
-    <string name="update_download_failed_message">Failed to download update: %1$s\n\nWould you like to retry?</string>
-    <string name="update_apk_missing">Downloaded APK file is missing or corrupted</string>
-    <string name="update_verification_failed_title">Update Verification Failed</string>
-    <string name="update_verification_failed_message">The downloaded update could not be verified or its digital signature does not match this app</string>
-    <string name="update_install_permission_title">Install Permission Required</string>
-    <string name="update_install_permission_message">Miauterm needs permission to install downloaded APK updates. Please enable \'Allow from this source\' for Miauterm in system settings.</string>
-    <string name="update_installer_failed">Failed to launch installer: %1$s</string>
 
     <!-- Foreground service notification -->
     <string name="notif_channel_name" translatable="false">Miauterm</string>
@@ -291,7 +267,6 @@
     <string name="threshold_1m">1 minute</string>
     <string name="threshold_5m">5 minutes</string>
     <!-- Root mode -->
-    <string name="session_root_badge" translatable="false">ROOT</string>
     <!-- miauterm-cmd -->
     <string name="api_channel_name">Messages from commands</string>
     <string name="api_channel_description">Notifications that programs in the terminal show with miauterm-cmd or notify-send</string>
