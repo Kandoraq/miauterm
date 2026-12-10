@@ -18,7 +18,7 @@ object ChromeDialog {
             dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
                 setTextColor(p.text)
                 setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL))
-                textSize = 17f
+                textSize = 18f
             }
             dialog.findViewById<TextView>(android.R.id.message)?.apply {
                 setTextColor(p.textDim)

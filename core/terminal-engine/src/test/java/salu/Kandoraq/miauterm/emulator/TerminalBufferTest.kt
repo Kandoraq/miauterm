@@ -140,7 +140,6 @@ class TerminalBufferTest {
         buffer.line("ab", newlineBefore = false)
         buffer.currentLink = null
         buffer.screen[0].isUrlLink[0] = true
-        buffer.screen[0].isSearchMatch[1] = true
         buffer.screen[0].isWrapped = true
         buffer.line("cd")
         buffer.line("ef")
@@ -150,7 +149,6 @@ class TerminalBufferTest {
         assertEquals("https://example.com", moved.linkAt(0))
         assertEquals("https://example.com", moved.linkAt(1))
         assertTrue(moved.isUrlLink[0])
-        assertTrue(moved.isSearchMatch[1])
         assertTrue(moved.isWrapped)
 
         val bottom = buffer.screen[1]

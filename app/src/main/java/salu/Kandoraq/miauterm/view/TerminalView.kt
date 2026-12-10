@@ -138,13 +138,11 @@ class TerminalView @JvmOverloads constructor(
         clipboardExecutor?.shutdownNow()
         clipboardExecutor = null
         session?.emulator?.onScreenUpdate = null
-        searchScanGeneration.incrementAndGet()
         urlScanGeneration.incrementAndGet()
         synchronized(this) {
             terminalScanExecutor?.shutdownNow()
             terminalScanExecutor = null
         }
-        searchScanPending.set(false)
         urlScanPending.set(false)
     }
 
@@ -891,6 +889,7 @@ class TerminalView @JvmOverloads constructor(
         val thumbHeight = max(28 * d, trackHeight * rows / (historyLines + rows).toFloat())
         val progress = 1f - scrollOffset.coerceAtMost(historyLines).toFloat() / historyLines
         val thumbTop = trackTop + (trackHeight - thumbHeight) * progress
+        // 3dp thumb inside a 6dp track: deliberate one-off so the thumb stays grabbable
         scrollThumbPaint.color = Chrome.withAlpha(p.accent, 150)
         canvas.drawRoundRect(width - 5 * d, thumbTop, width - 2 * d, thumbTop + thumbHeight, 1.5f * d, 1.5f * d, scrollThumbPaint)
 

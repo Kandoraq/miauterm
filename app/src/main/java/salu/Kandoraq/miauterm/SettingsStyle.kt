@@ -58,10 +58,10 @@ internal class SettingsStyle(private val fragment: PreferenceFragmentCompat) {
         view.background = Chrome.flatPressable(p.bg, p.raised)
 
         title?.setTextColor(forState(p.text))
-        title?.textSize = 15f
+        title?.textSize = 14f
         title?.setTypeface(mediumTypeface)
         summary?.setTextColor(forState(p.textFaint))
-        summary?.textSize = 13f
+        summary?.textSize = 12f
         icon?.imageTintList = ColorStateList.valueOf(p.textFaint)
         icon?.layoutParams?.let { params ->
             params.width = (24 * density).toInt()
