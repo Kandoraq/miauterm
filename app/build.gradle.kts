@@ -159,6 +159,11 @@ android {
 
     testOptions {
         unitTests {
+            // Plain JUnit suites (runtime/session) call android.system.Os and
+            // android.util.Log stubs directly; Robolectric suites shadow them.
+            // The blanket default stays scoped to this module only.
+            isReturnDefaultValues = true
+
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "2g"
