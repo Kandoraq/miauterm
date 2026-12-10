@@ -592,12 +592,11 @@ object ElfLinkerPatcher {
                 val parent = file.parentFile ?: return
                 val tmp = File(parent, "${file.name}.ctx_patch_tmp-${java.util.UUID.randomUUID()}")
                 deleteIfExists(tmp)
-                val tmpFd = Os.open(
-                    tmp.absolutePath,
-                    OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL or OsConstants.O_NOFOLLOW,
-                    448
-                )
-                java.io.FileOutputStream(tmpFd).use { it.write(bytes) }
+                java.nio.file.Files.newOutputStream(
+                    tmp.toPath(),
+                    java.nio.file.StandardOpenOption.CREATE_NEW,
+                    java.nio.file.StandardOpenOption.WRITE
+                ).use { it.write(bytes) }
                 tmp.setExecutable(true, true)
                 tmp.setReadable(true, true)
                 tmp.setWritable(true, true)

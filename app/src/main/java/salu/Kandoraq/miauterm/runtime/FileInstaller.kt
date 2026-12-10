@@ -1,7 +1,6 @@
 package salu.Kandoraq.miauterm.runtime
 
 import android.system.Os
-import android.system.OsConstants
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -24,14 +23,16 @@ internal object FileInstaller {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("could not create ${dir.path}")
         val tmp = File(dir, ".${file.name}.miauterm-${java.util.UUID.randomUUID()}")
         try {
-            val fd = Os.open(
-                tmp.absolutePath,
-                OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL or OsConstants.O_NOFOLLOW,
-                mode
-            )
-            java.io.FileOutputStream(fd).use { stream ->
+            // CREATE_NEW is the NIO spelling of O_CREAT|O_EXCL: a pre-planted
+            // symlink at the random tmp path fails instead of being followed.
+            java.nio.file.Files.newOutputStream(
+                tmp.toPath(),
+                java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE
+            ).use { stream ->
                 stream.write(bytes)
-                stream.fd.sync()
+                stream.flush()
+                if (stream is java.io.FileOutputStream) stream.fd.sync()
             }
             if (!chmod(tmp, mode)) throw IOException("could not set permissions on ${tmp.path}")
             if (!ElfLinkerPatcher.atomicReplace(tmp, file)) {
