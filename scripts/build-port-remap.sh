@@ -27,6 +27,6 @@ for abi in arm64-v8a armeabi-v7a x86_64; do
         armeabi-v7a) expected='ARM' ;;
         x86_64) expected='x86-64' ;;
     esac
-    readelf -h "$out" | grep -F "$expected"
+    readelf -h "$out" | grep -qiF "$expected"
     printf 'Built guest port mapping library: %s\n' "$out"
 done
