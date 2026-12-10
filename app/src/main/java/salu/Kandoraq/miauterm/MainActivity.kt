@@ -300,6 +300,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         applyPreferences()
+        requestNotificationPermissionOnFirstLaunch()
         val systemReady = !pendingFailsafeSession && DebianRuntime.isInstalled(this)
         if (pendingFailsafeSession) {
             pendingFailsafeSession = false
@@ -840,7 +841,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startInitialSession() {
-        requestNotificationPermissionOnFirstLaunch()
         applyExtraKeys()
         sessionManager.discardDeadSessions()
         if (shortcutNewSession) {
