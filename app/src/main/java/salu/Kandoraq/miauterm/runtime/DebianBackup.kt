@@ -273,7 +273,7 @@ object DebianBackup {
         File(root, "etc/os-release").takeIf { it.isFile }?.readText()?.lineSequence()
             ?.any { it.trim() == "ID=debian" } == true &&
             File(root, "usr/bin/bash").let { it.isFile && it.canExecute() } &&
-            File(root, "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1").isFile
+            ElfLinkerPatcher.hasDynamicLinker(root)
 
     internal fun safeSymlinkTarget(linkPath: String, target: String): String {
         safePath(linkPath)

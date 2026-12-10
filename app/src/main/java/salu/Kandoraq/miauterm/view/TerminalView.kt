@@ -140,6 +140,7 @@ class TerminalView @JvmOverloads constructor(
         removeCallbacks(syncUpdateTimeoutRunnable)
         stopCursorBlink()
         hideActionPopup()
+        jumpPillPressed = false
         isSelecting = false
         session?.setFocused(false)
         session?.onRedraw = null
@@ -353,18 +354,22 @@ class TerminalView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
     private val selectionHandleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Chrome.WHITE
+        color = Chrome.palette.outline
         style = Paint.Style.STROKE
-        strokeWidth = 3f
+        strokeWidth = max(1f, resources.displayMetrics.density)
     }
 
     private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val jumpPillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val jumpPillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private val jumpArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        typeface = Typeface.MONOSPACE
         textAlign = Paint.Align.CENTER
     }
     private val jumpPillRect = RectF()
+    private var jumpPillPressed = false
 
     private var actionPopup: PopupWindow? = null
     private val pinHandlePath = Path()
@@ -752,6 +757,7 @@ class TerminalView @JvmOverloads constructor(
         cursorPaint.color = TerminalColor.CURSOR_COLOR
 
         selectionHandlePaint.color = Chrome.palette.accent
+        selectionHandleStroke.color = Chrome.palette.outline
         selectionBgPaint.color = selectionBackground(Chrome.palette.dark, TerminalColor.DEFAULT_BG, Chrome.palette.accent)
         linkUnderlinePaint.color = Chrome.palette.accent
         searchMatchPaint.color = Chrome.mix(TerminalColor.DEFAULT_BG, TerminalColor.DEFAULT_FG, 0.25f)
@@ -908,12 +914,24 @@ class TerminalView @JvmOverloads constructor(
         scrollThumbPaint.color = Chrome.withAlpha(p.accent, 150)
         canvas.drawRoundRect(width - 5 * d, thumbTop, width - 2 * d, thumbTop + thumbHeight, 1.5f * d, 1.5f * d, scrollThumbPaint)
 
-        val pillWidth = 46 * d
-        val pillHeight = 36 * d
+        val pillWidth = 48 * d
+        val pillHeight = 40 * d
+        val pillRadius = 8 * d
         jumpPillRect.set(width - pillWidth - 14 * d, height - pillHeight - 14 * d, width - 14 * d, height - 14 * d)
-        jumpPillPaint.color = Chrome.withAlpha(p.accent, 235)
-        canvas.drawRoundRect(jumpPillRect, pillHeight / 2, pillHeight / 2, jumpPillPaint)
-        jumpArrowPaint.color = p.onAccent
+
+        jumpPillPaint.color = if (jumpPillPressed) p.raisedHigh else p.raised
+        canvas.drawRoundRect(jumpPillRect, pillRadius, pillRadius, jumpPillPaint)
+
+        jumpPillBorderPaint.color = p.outline
+        jumpPillBorderPaint.strokeWidth = max(1f, d)
+        val inset = jumpPillBorderPaint.strokeWidth / 2f
+        canvas.drawRoundRect(
+            jumpPillRect.left + inset, jumpPillRect.top + inset,
+            jumpPillRect.right - inset, jumpPillRect.bottom - inset,
+            pillRadius, pillRadius, jumpPillBorderPaint
+        )
+
+        jumpArrowPaint.color = p.text
         jumpArrowPaint.textSize = 18 * d
         canvas.drawText("↓", jumpPillRect.centerX(), jumpPillRect.centerY() + 6.5f * d, jumpArrowPaint)
     }
@@ -1147,6 +1165,8 @@ class TerminalView @JvmOverloads constructor(
                 downX = event.x
                 downY = event.y
                 isEdgeDrag = event.x <= edgeSlop
+                jumpPillPressed = scrollOffset > 0 && !jumpPillRect.isEmpty && jumpPillRect.contains(event.x, event.y)
+                if (jumpPillPressed) invalidate()
                 if (isEdgeDrag) {
                     parent?.requestDisallowInterceptTouchEvent(false)
                 }
@@ -1162,12 +1182,17 @@ class TerminalView @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasJumpPill = jumpPillPressed
+                if (wasJumpPill) {
+                    jumpPillPressed = false
+                    invalidate()
+                }
                 val wasEdgeDrag = isEdgeDrag
                 isEdgeDrag = false
                 val dx = kotlin.math.abs(event.x - downX)
                 val dy = kotlin.math.abs(event.y - downY)
                 val slop = 24 * density
-                if (!wasEdgeDrag && dx < slop && dy < slop) {
+                if (!wasEdgeDrag && !wasJumpPill && dx < slop && dy < slop) {
                     requestFocus()
                     showKeyboard()
                 }
@@ -1365,34 +1390,43 @@ class TerminalView @JvmOverloads constructor(
         val hairline = density.toInt().coerceAtLeast(1)
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             val pad = (4 * density).toInt()
             setPadding(pad, pad, pad, pad)
-            background = Chrome.rounded(p.raised, 14 * density, p.outline, hairline)
-            elevation = 8f * density
+            background = Chrome.rounded(p.raised, 8 * density, p.outline, hairline)
+        }
+
+        fun divider() = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(hairline, (24 * density).toInt())
+            setBackgroundColor(p.outline)
         }
 
         val createButton = { label: Int, onClick: () -> Unit ->
             TextView(context).apply {
                 setText(label)
-                setTextColor(p.text)
+                setTextColor(p.textDim)
                 textSize = 14f
-                typeface = Typeface.DEFAULT_BOLD
-                val hPad = (14 * density).toInt()
-                val vPad = (10 * density).toInt()
+                typeface = Typeface.DEFAULT
+                val hPad = (16 * density).toInt()
+                val vPad = (12 * density).toInt()
                 setPadding(hPad, vPad, hPad, vPad)
+                minWidth = (64 * density).toInt()
                 minHeight = (48 * density).toInt()
                 minimumHeight = (48 * density).toInt()
-                background = Chrome.ripple(Chrome.rounded(p.raised, 10 * density), Chrome.withAlpha(p.accent, 70), 10 * density)
+                background = Chrome.flatPressable(p.raised, p.raisedHigh)
                 setOnClickListener { onClick() }
             }
         }
 
-        layout.addView(createButton(android.R.string.copy) { copySelectionToClipboard() })
-        layout.addView(createButton(android.R.string.paste) { pasteFromClipboard() })
-        layout.addView(createButton(android.R.string.selectAll) { selectAllText() })
+        layout.addView(createButton(R.string.action_copy) { copySelectionToClipboard() })
+        layout.addView(divider())
+        layout.addView(createButton(R.string.action_paste) { pasteFromClipboard() })
+        layout.addView(divider())
+        layout.addView(createButton(R.string.action_select_all) { selectAllText() })
 
         val popup = PopupWindow(layout, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
             isOutsideTouchable = false
+            elevation = 0f
         }
         actionPopup = popup
 
@@ -1443,7 +1477,11 @@ class TerminalView @JvmOverloads constructor(
 
         if (!isSelecting) return false
         val text = selectedTerminalText()
-        if (text != null) putOnClipboard(text)
+        if (text != null) {
+            putOnClipboard(text)
+        } else {
+            Toast.makeText(context, R.string.select_text_first, Toast.LENGTH_SHORT).show()
+        }
         clearSelection()
         return text != null
     }
@@ -1901,8 +1939,9 @@ class TerminalView @JvmOverloads constructor(
 
     @Suppress("DEPRECATION")
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        outAttrs.inputType = InputType.TYPE_NULL
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN
+        outAttrs.privateImeOptions = "nm"
 
         val mimeTypes = arrayOf(
             "image/png",
@@ -1919,6 +1958,7 @@ class TerminalView @JvmOverloads constructor(
 
         val baseConnection = object : BaseInputConnection(this, false) {
             private var composingLength = 0
+            private var composingText: String? = null
             private var batchDepth = 0
             private var linePending = false
 
@@ -1995,8 +2035,16 @@ class TerminalView @JvmOverloads constructor(
             }
 
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                val value = text?.toString().orEmpty()
 
-                if (text.isNullOrEmpty() && composingLength == 0 && deleteSelection()) {
+                if (composingLength > 0 && value == composingText) {
+                    composingLength = 0
+                    composingText = null
+                    lineIsBack()
+                    return true
+                }
+
+                if (value.isEmpty() && composingLength == 0 && deleteSelection()) {
                     lineIsBack()
                     return true
                 }
@@ -2006,23 +2054,24 @@ class TerminalView @JvmOverloads constructor(
                     sendKeySequence(KeyEvent.KEYCODE_DEL)
                 }
                 composingLength = 0
-                if (!text.isNullOrEmpty()) {
-                    if (text == "\n" || text == "\r" || text == "\r\n") {
+                composingText = null
+                if (value.isNotEmpty()) {
+                    if (value == "\n" || value == "\r" || value == "\r\n") {
                         sendKeySequence(KeyEvent.KEYCODE_ENTER)
                         return true
                     }
 
-                    if (text.length > 1 && session?.emulator?.isBracketedPasteMode == true &&
-                        text.any { it == '\n' || it == '\r' }
+                    if (value.length > 1 && session?.emulator?.isBracketedPasteMode == true &&
+                        value.any { it == '\n' || it == '\r' }
                     ) {
-                        val paste = pastedText(text.toString())
+                        val paste = pastedText(value)
                         if (paste.isNotEmpty()) {
                             scrollOffset = 0
                             session?.write(paste)
                         }
                         return true
                     }
-                    val str = if (text.length > 1) sanitizePastedText(text.toString()) else text.toString()
+                    val str = if (value.length > 1) sanitizePastedText(value) else value
                     sendCharacters(str)
                 }
                 return true
@@ -2034,29 +2083,51 @@ class TerminalView @JvmOverloads constructor(
                 for (i in 0 until composingLength) {
                     sendKeySequence(KeyEvent.KEYCODE_DEL)
                 }
-                sendCharacters(str)
-
-                composingLength = str.codePointCount(0, str.length)
+                composingLength = 0
+                composingText = null
+                if (str.isNotEmpty()) {
+                    sendCharacters(str)
+                    composingLength = str.codePointCount(0, str.length)
+                    composingText = str
+                }
                 return true
             }
 
             override fun setComposingRegion(start: Int, end: Int): Boolean = true
 
-            override fun finishComposingText(): Boolean {
-                composingLength = 0
-                return true
-            }
+            override fun finishComposingText(): Boolean = true
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 if (deleteSelection()) {
                     composingLength = 0
+                    composingText = null
                     lineIsBack()
                     return true
                 }
-                if (beforeLength == 0 && afterLength == 0) {
+                val before = beforeLength.coerceAtLeast(0)
+                if (before > 0 && composingLength > 0) {
+                    val remove = minOf(before, composingLength)
+                    for (i in 0 until remove) {
+                        sendKeySequence(KeyEvent.KEYCODE_DEL)
+                    }
+                    composingLength -= remove
+                    composingText = if (composingLength == 0) null else composingText?.let { current ->
+                        val drop = current.codePointCount(0, current.length) - composingLength
+                        var offset = 0
+                        var dropped = 0
+                        while (offset < current.length && dropped < drop) {
+                            offset += Character.charCount(current.codePointAt(offset))
+                            dropped++
+                        }
+                        current.substring(offset)
+                    }
+                    lineIsBack()
+                    return true
+                }
+                if (before == 0 && afterLength == 0) {
                     sendKeySequence(KeyEvent.KEYCODE_DEL)
                 } else {
-                    for (i in 0 until beforeLength) {
+                    for (i in 0 until before) {
                         sendKeySequence(KeyEvent.KEYCODE_DEL)
                     }
                 }

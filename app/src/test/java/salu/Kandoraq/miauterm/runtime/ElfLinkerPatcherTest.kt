@@ -1,6 +1,7 @@
 package salu.Kandoraq.miauterm.runtime
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -349,6 +350,17 @@ class ElfLinkerPatcherTest {
         badPhoffFile.writeBytes(badPhoffElf)
         ElfLinkerPatcher.patchDynamicLinker(badPhoffFile)
         assertArrayEquals(badPhoffElf, badPhoffFile.readBytes())
+    }
+
+    @Test
+    fun findDynamicLinker_findsTheX86_64Linker() {
+        val root = tempFolder.newFolder("root_x86_64")
+        val linker = File(root, "lib64/ld-linux-x86-64.so.2").apply {
+            parentFile?.mkdirs()
+            writeText("elf")
+        }
+
+        assertEquals(linker, ElfLinkerPatcher.findDynamicLinker(root))
     }
 
     @Test

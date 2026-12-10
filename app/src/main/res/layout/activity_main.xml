@@ -17,7 +17,7 @@
         <salu.Kandoraq.miauterm.view.SessionTabsView
             android:id="@+id/sessionTabs"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="40dp"
             android:background="@color/miauterm_surface_container" />
 
         <!-- Terminal Display Surface -->

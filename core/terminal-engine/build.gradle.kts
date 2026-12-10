@@ -1,11 +1,14 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
     namespace = "salu.Kandoraq.Miauterm.engine"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
@@ -30,7 +33,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     testOptions {
         // Robolectric needs Android stub defaults; disable only with explicit stubs for each call.
         unitTests.isReturnDefaultValues = true

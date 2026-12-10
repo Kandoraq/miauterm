@@ -23,6 +23,10 @@
     <string name="terminal_screen_desc">Terminal Screen, %1$d columns by %2$d rows</string>
     <string name="terminal_screen_inactive_desc">Terminal Screen (Inactive)</string>
     <string name="copied_to_clipboard">Copied to clipboard</string>
+    <string name="select_text_first">Select text first</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_select_all">Select all</string>
     <string name="copied_url">Copied URL: %1$s</string>
     <string name="pasted_image_path">Pasted image path: %1$s</string>
     <string name="image_save_failed">Failed to save image</string>

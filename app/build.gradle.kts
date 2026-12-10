@@ -4,7 +4,6 @@ import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 fun detectKeystoreType(file: JavaFile): String {
@@ -20,7 +19,11 @@ fun sha256(file: JavaFile): String = MessageDigest.getInstance("SHA-256")
 
 android {
     namespace = "salu.Kandoraq.Miauterm"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     ndkVersion = "26.1.10909125"
 
@@ -146,10 +149,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     packaging {
