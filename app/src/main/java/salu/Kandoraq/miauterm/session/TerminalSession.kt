@@ -393,7 +393,7 @@ class TerminalSession(
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            val dropped = droppedWrites.incrementAndGet()
+            val dropped = runCatching { droppedWrites.incrementAndGet() }.getOrDefault(1L)
             if (dropped == 1L || dropped % 1000L == 0L) {
                 Log.w(tag, "PTY write queue full; dropped $dropped writes")
             }
