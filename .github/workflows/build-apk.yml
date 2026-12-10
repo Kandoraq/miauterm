@@ -290,6 +290,21 @@ jobs:
               echo "Release $RELEASE_TAG already has assets. Re-run with overwrite_assets=true to replace them." >&2
               exit 1
             fi
+            if [ -n "$existing_assets" ]; then
+              while IFS= read -r existing_asset; do
+                [ -n "$existing_asset" ] || continue
+                expected_asset=false
+                for release_file in "${RELEASE_FILES[@]}"; do
+                  if [ "${release_file##*/}" = "$existing_asset" ]; then
+                    expected_asset=true
+                    break
+                  fi
+                done
+                if [ "$expected_asset" = false ]; then
+                  gh release delete-asset "$RELEASE_TAG" "$existing_asset" --repo "$GITHUB_REPOSITORY" --yes
+                fi
+              done <<< "$existing_assets"
+            fi
             gh release upload "$RELEASE_TAG" "${RELEASE_FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             if [ -f "$NOTES_FILE" ]; then
               gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$NOTES_FILE" --latest --title "Miauterm $RELEASE_TAG"
