@@ -119,7 +119,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var bootstrapCancelFlag: java.util.concurrent.atomic.AtomicBoolean? = null
     private var shortcutNewSession = false
-    private var shortcutSettings = false
+    private var pendingShortcutAction: String? = null
     private var releaseCheckStarted = false
 
     private val notificationPermissionRequest = registerForActivityResult(
@@ -139,10 +139,10 @@ class MainActivity : AppCompatActivity() {
         ) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
         }
-        when (intent?.getStringExtra(EXTRA_SHORTCUT_ACTION)) {
-            SHORTCUT_SETTINGS -> shortcutSettings = true
+        when (val shortcut = parseShortcutAction(intent)) {
             SHORTCUT_NEW_SESSION -> shortcutNewSession = true
-            SHORTCUT_FAILSAFE -> pendingFailsafeSession = true
+            null -> Unit
+            else -> pendingShortcutAction = shortcut
         }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -294,13 +294,52 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        if (shortcutSettings) {
-            startActivity(Intent(this, SettingsActivity::class.java))
-            finish()
-            return
-        }
         applyPreferences()
         requestNotificationPermissionOnFirstLaunch()
+        val shortcut = pendingShortcutAction
+        pendingShortcutAction = null
+        if (shortcut != null) {
+            confirmShortcut(shortcut)
+            return
+        }
+        startAfterPreferences()
+    }
+
+    private fun parseShortcutAction(intent: Intent?): String? {
+        val shortcut = intent?.getStringExtra(EXTRA_SHORTCUT_ACTION) ?: return null
+        val expectedAction = when (shortcut) {
+            SHORTCUT_SETTINGS -> "salu.Kandoraq.Miauterm.shortcut.SETTINGS"
+            SHORTCUT_NEW_SESSION -> "salu.Kandoraq.Miauterm.shortcut.NEW_SESSION"
+            SHORTCUT_FAILSAFE -> "salu.Kandoraq.Miauterm.shortcut.FAILSAFE"
+            else -> return null
+        }
+        return shortcut.takeIf { intent.action == expectedAction }
+    }
+
+    private fun confirmShortcut(action: String) {
+        val message = when (action) {
+            SHORTCUT_SETTINGS -> R.string.shortcut_settings_confirm
+            else -> R.string.shortcut_failsafe_confirm
+        }
+        AlertDialog.Builder(this)
+            .setMessage(message)
+            .setPositiveButton(R.string.yes) { _, _ ->
+                when (action) {
+                    SHORTCUT_SETTINGS -> {
+                        startActivity(Intent(this, SettingsActivity::class.java))
+                        finish()
+                    }
+                    else -> {
+                        pendingFailsafeSession = true
+                        startAfterPreferences()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.no, null)
+            .show()
+    }
+
+    private fun startAfterPreferences() {
         val systemReady = !pendingFailsafeSession && DebianRuntime.isInstalled(this)
         if (pendingFailsafeSession) {
             pendingFailsafeSession = false
@@ -441,7 +480,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         var current = sessionManager.currentSession
-        if (current != null && current.isRunning) {
+        if (current != null && (current.isRunning || current.isStarting)) {
             terminalView.session = current
         } else if (!isBootstrapping && DebianRuntime.isInstalled(this) && !pendingFailsafeSession) {
             if (current != null) sessionManager.discardDeadSessions()

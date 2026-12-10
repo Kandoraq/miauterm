@@ -432,6 +432,7 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
                 when (CharWidth.of(cp)) {
                     2 -> writeWide(c, src[start + 1])
                     1 -> writeAstral(cp)
+                    0 -> attachCombining(cp)
                 }
                 return start + 2
             }
@@ -440,7 +441,10 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
             return start + 1
         }
         when (CharWidth.of(c)) {
-            0 -> return start + 1
+            0 -> {
+                attachCombining(c.code)
+                return start + 1
+            }
             2 -> {
                 writeWide(c, TerminalRow.WIDE_TAIL)
                 return start + 1
@@ -450,6 +454,23 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
         while (j < end && !Character.isSurrogate(src[j]) && src[j] != TerminalRow.ASTRAL && CharWidth.isNarrow(src[j])) j++
         writeNarrow(src, start, j)
         return j
+    }
+
+    private fun attachCombining(codePoint: Int) {
+        if (rows <= 0 || cols <= 0) return
+        if (isWrapPending) {
+            val r = cursorRow.coerceIn(0, rows - 1)
+            screen[r].appendCombining(cols - 1, codePoint)
+            return
+        }
+        if (cursorCol > 0) {
+            val r = cursorRow.coerceIn(0, rows - 1)
+            screen[r].appendCombining(cursorCol - 1, codePoint)
+            return
+        }
+        if (cursorRow > 0 && screen[cursorRow - 1].isWrapped) {
+            screen[cursorRow - 1].appendCombining(cols - 1, codePoint)
+        }
     }
 
     private fun writeAstral(cp: Int) {

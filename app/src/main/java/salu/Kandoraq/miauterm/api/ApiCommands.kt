@@ -28,6 +28,7 @@ import androidx.core.content.FileProvider
 import salu.Kandoraq.miauterm.MiautermApp
 import salu.Kandoraq.miauterm.MainActivity
 import salu.Kandoraq.Miauterm.R
+import salu.Kandoraq.miauterm.runtime.DebianRuntime
 import salu.Kandoraq.miauterm.runtime.Environment
 import salu.Kandoraq.miauterm.service.MiautermService
 import java.io.File
@@ -317,10 +318,34 @@ object ApiCommands {
         }
         if (!file.exists()) throw IllegalArgumentException("no such file: $path")
         if (file.isDirectory) throw IllegalArgumentException("$path is a directory")
+        if (needsSharedFolderOptIn(file) && !DebianRuntime.isSharedFolderAccessEnabled(context)) {
+            throw IllegalArgumentException("Download and Documents access is turned off in Miauterm settings")
+        }
         val ext = file.extension.lowercase()
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
             ?: if (ext in textExtensions) "text/plain" else "application/octet-stream"
         return uri to mime
+    }
+
+    private fun needsSharedFolderOptIn(file: File): Boolean {
+        val external = android.os.Environment.getExternalStorageDirectory()
+        val roots = listOf(
+            File(external, android.os.Environment.DIRECTORY_DOWNLOADS),
+            File(external, android.os.Environment.DIRECTORY_DOCUMENTS)
+        )
+        val canonical = try {
+            file.canonicalFile
+        } catch (_: java.io.IOException) {
+            file.absoluteFile
+        }
+        return roots.any { root ->
+            val base = try {
+                root.canonicalFile
+            } catch (_: java.io.IOException) {
+                root.absoluteFile
+            }
+            canonical == base || canonical.path.startsWith(base.path + File.separator)
+        }
     }
 
     private fun startActivity(context: Context, intent: Intent, what: String): ApiResult {

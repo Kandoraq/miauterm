@@ -103,7 +103,7 @@ android {
 
     if (!hasReleaseSigning) {
         project.tasks.matching {
-            it.name in setOf("assembleRelease", "bundleRelease", "packageRelease")
+            it.name.matches(Regex("^(assemble|bundle|package).*Release$"))
         }.configureEach {
             doFirst {
                 throw GradleException(

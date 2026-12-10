@@ -3,7 +3,7 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd "$script_dir/.." && pwd -P)"
 source_file="$repo_root/app/src/main/cpp/miauterm-portmap.c"
-out_root="$repo_root/app/build/generated/port-remap-assets/portmap"
+out_root="$repo_root/app/src/main/assets/portmap"
 
 declare -A compilers=(
     [arm64-v8a]="${ARM64_GLIBC_CC:-aarch64-linux-gnu-gcc}"

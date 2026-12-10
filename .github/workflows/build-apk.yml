@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       release_tag:
@@ -11,6 +14,11 @@ on:
         required: false
         default: ''
         type: string
+      overwrite_assets:
+        description: 'Replace assets already attached to the release. Off fails the run instead of silently overwriting.'
+        required: false
+        default: false
+        type: boolean
 permissions: {}
 jobs:
   debug:
@@ -198,6 +206,12 @@ jobs:
           test -n "$RELEASE_KEY_PASSWORD"
           KEYSTORE="$RUNNER_TEMP/miauterm-release.p12"
           printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+      - name: Run Android lint for every release ABI
+        run: >-
+          ./gradlew --no-daemon
+          :app:lintArm64Release
+          :app:lintArmv7Release
+          :app:lintX64Release
       - name: Build signed release APK for every ABI
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/miauterm-release.p12
@@ -263,6 +277,7 @@ jobs:
       - name: Publish APKs and checksums to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          OVERWRITE_ASSETS: ${{ inputs.overwrite_assets }}
         run: |
           set -euo pipefail
           RELEASE_FILES=(dist/*.apk dist/*.sha256 dist/*.txt)
@@ -271,6 +286,11 @@ jobs:
           fi
           NOTES_FILE=".github/release-notes/${RELEASE_TAG}.md"
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            existing_assets="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            if [ -n "$existing_assets" ] && [ "$OVERWRITE_ASSETS" != "true" ]; then
+              echo "Release $RELEASE_TAG already has assets. Re-run with overwrite_assets=true to replace them." >&2
+              exit 1
+            fi
             gh release upload "$RELEASE_TAG" "${RELEASE_FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             if [ -f "$NOTES_FILE" ]; then
               gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$NOTES_FILE" --latest --title "Miauterm $RELEASE_TAG"

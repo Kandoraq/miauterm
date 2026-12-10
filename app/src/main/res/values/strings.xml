@@ -7,6 +7,8 @@
     <string name="shortcut_failsafe_long" translatable="false">Open a failsafe shell</string>
     <string name="shortcut_settings" translatable="false">Settings</string>
     <string name="shortcut_settings_long" translatable="false">Open Miauterm settings</string>
+    <string name="shortcut_settings_confirm">Open Miauterm settings?</string>
+    <string name="shortcut_failsafe_confirm">Start a failsafe session with the Android system shell?</string>
     <string name="settings_title">Settings</string>
 
     <!-- Generic buttons -->

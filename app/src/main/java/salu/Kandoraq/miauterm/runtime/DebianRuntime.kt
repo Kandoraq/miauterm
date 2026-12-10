@@ -335,7 +335,13 @@ object DebianRuntime {
             "# Managed by Miauterm.\n" +
                 "[ -n \"\${BASH_VERSION:-}\" ] || return\n" +
                 "case \$- in *i*) ;; *) return ;; esac\n" +
-                "PS1=\"\\[\\e[1;32m\\]\\u@\${MIAUTERM_HOSTNAME:-localhost}\\[\\e[0m\\] \\[\\e[34m\\]\\w\\[\\e[0m\\]\\$ \"\n",
+                "PS1=\"\\[\\e[1;32m\\]\\u@\${MIAUTERM_HOSTNAME:-localhost}\\[\\e[0m\\] \\[\\e[34m\\]\\w\\[\\e[0m\\]\\$ \"\n" +
+                "__miauterm_report_cwd() { printf '\\033]7;%s\\007' \"\$PWD\"; }\n" +
+                "if declare -p PROMPT_COMMAND >/dev/null 2>&1; then\n" +
+                "  case \";\${PROMPT_COMMAND[*]};\" in *\";__miauterm_report_cwd;\"*) ;; *) PROMPT_COMMAND+=('__miauterm_report_cwd') ;; esac\n" +
+                "else\n" +
+                "  PROMPT_COMMAND='__miauterm_report_cwd'\n" +
+                "fi\n",
             420
         )
         val colorsProfile = File(profileDirectory, "99-miauterm-colors.sh")

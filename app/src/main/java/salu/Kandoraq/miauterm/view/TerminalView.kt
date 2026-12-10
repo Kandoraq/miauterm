@@ -488,11 +488,10 @@ class TerminalView @JvmOverloads constructor(
             val row = ((touchY / charHeight) + 1).toInt().coerceIn(1, rows)
             val isUp = lines > 0
             val count = kotlin.math.abs(lines)
-            val sb = StringBuilder()
-            for (i in 0 until count) {
-                sb.append(emulator.getMouseScrollSequence(isUp, col, row))
-            }
-            session.write(sb.toString())
+            val bytes = java.io.ByteArrayOutputStream()
+            val sequence = emulator.getMouseScrollBytes(isUp, col, row)
+            repeat(count) { bytes.write(sequence) }
+            session.write(bytes.toByteArray())
             return true
         } else if (isAlternate) {
             val isAppCursor = emulator.isApplicationCursorKeys
@@ -645,7 +644,7 @@ class TerminalView @JvmOverloads constructor(
                 val rows = emulator.buffer.rows
                 val col = ((e.x / charWidth) + 1).toInt().coerceIn(1, cols)
                 val row = ((e.y / charHeight) + 1).toInt().coerceIn(1, rows)
-                session?.write(emulator.getMouseClickSequence(button = 0, col = col, row = row))
+                session?.write(emulator.getMouseClickBytes(button = 0, col = col, row = row))
             }
             return true
         }
@@ -988,6 +987,11 @@ class TerminalView @JvmOverloads constructor(
         textPaint.isUnderlineText = underline
     }
 
+    private fun drawCombining(canvas: Canvas, row: TerminalRow, col: Int, x: Float, baseline: Float) {
+        val text = row.combiningAt(col) ?: return
+        canvas.drawText(text, 0, text.length, x, baseline, textPaint)
+    }
+
     private fun drawRowText(canvas: Canvas, row: TerminalRow, bufferRow: Int, n: Int, y: Float, sel: IntArray?) {
         val chars = row.chars
         val baseline = y + charBaseline
@@ -1017,16 +1021,19 @@ class TerminalView @JvmOverloads constructor(
             setTextPaint(color, bold, underline)
             if (ch == TerminalRow.ASTRAL) {
                 drawAstral(canvas, row.astralAt(c), c * charWidth, y, baseline, color)
+                drawCombining(canvas, row, c, c * charWidth, baseline)
                 c++
                 continue
             }
             if (row.hasWide && row.isWideHead(c)) {
                 drawWide(canvas, chars, c, baseline)
+                drawCombining(canvas, row, c, c * charWidth, baseline)
                 c += 2
                 continue
             }
-            if (!isFixedPitch || ch.code !in 0x21..0x7e) {
+            if (!isFixedPitch || ch.code !in 0x21..0x7e || row.combiningAt(c) != null) {
                 canvas.drawText(chars, c, 1, c * charWidth, baseline, textPaint)
+                drawCombining(canvas, row, c, c * charWidth, baseline)
                 c++
                 continue
             }
@@ -1036,6 +1043,7 @@ class TerminalView @JvmOverloads constructor(
             while (end < n) {
                 val next = chars[end]
                 val nextSelected = isSelected(sel, bufferRow, end)
+                if (row.combiningAt(end) != null) break
                 if (next == ' ') {
                     if (underline || (row.styles[end].toInt() and 2) != 0 || (!nextSelected && isLinkCell(row, end))) break
                 } else {

@@ -62,6 +62,20 @@ class TerminalEmulator(
     private var oscOverflow = false
     private var oscEscape = false
     var onSendResponse: ((String) -> Unit)? = null
+
+    private val pendingCallbacks = ArrayList<() -> Unit>()
+
+    private fun queueResponse(text: String) {
+        val callback = onSendResponse ?: return
+        pendingCallbacks.add { callback(text) }
+    }
+
+    private fun flushPendingCallbacks() {
+        if (pendingCallbacks.isEmpty()) return
+        val pending = ArrayList(pendingCallbacks)
+        pendingCallbacks.clear()
+        for (action in pending) action()
+    }
     @Volatile
     var isApplicationCursorKeys = false
 
@@ -142,36 +156,53 @@ class TerminalEmulator(
         return "\u001b[200~$body\u001b[201~"
     }
 
-    fun getMouseScrollSequence(isUp: Boolean, col: Int, row: Int): String {
+    fun getMouseScrollBytes(isUp: Boolean, col: Int, row: Int): ByteArray {
         val button = if (isUp) 64 else 65
         return if (isMouseSgr) {
-            "\u001b[<${button};${col};${row}M"
+            "\u001b[<${button};${col};${row}M".toByteArray(Charsets.UTF_8)
         } else if (isMouseUrxvt) {
-            "\u001b[${button + 32};${col};${row}M"
+            "\u001b[${button + 32};${col};${row}M".toByteArray(Charsets.UTF_8)
         } else {
-            "\u001b[M" + mouseField(button) + mouseField(col) + mouseField(row)
+            legacyMouseBytes(button, col, row)
         }
     }
 
-    private fun mouseField(value: Int): String {
-        val max = if (isMouseUtf8) 2047 else 223
-        return (32 + value.coerceIn(0, max)).toChar().toString()
+    fun getMouseClickBytes(button: Int, col: Int, row: Int): ByteArray {
+        return if (isMouseSgr) {
+            "\u001b[<${button};${col};${row}M\u001b[<${button};${col};${row}m".toByteArray(Charsets.UTF_8)
+        } else if (isMouseUrxvt) {
+            "\u001b[${button + 32};${col};${row}M\u001b[${3 + 32};${col};${row}M".toByteArray(Charsets.UTF_8)
+        } else {
+            legacyMouseBytes(button, col, row) + legacyMouseBytes(3, col, row)
+        }
     }
+
+    private fun legacyMouseBytes(button: Int, col: Int, row: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(6)
+        out.write(0x1b)
+        out.write('['.code)
+        out.write('M'.code)
+        writeMouseField(out, button)
+        writeMouseField(out, col)
+        writeMouseField(out, row)
+        return out.toByteArray()
+    }
+
+    private fun writeMouseField(out: java.io.ByteArrayOutputStream, value: Int) {
+        val max = if (isMouseUtf8) 2047 else 223
+        val cp = 32 + value.coerceIn(0, max)
+        if (isMouseUtf8) {
+            out.write(cp.codePointToUtf8())
+        } else {
+            out.write(cp)
+        }
+    }
+
+    private fun Int.codePointToUtf8(): ByteArray = this.toChar().toString().toByteArray(Charsets.UTF_8)
 
     private fun isPrintable(c: Char): Boolean =
         c.code >= 0x20 && c.code != 0x7f && c.code !in 0x80..0x9f
 
-    fun getMouseClickSequence(button: Int, col: Int, row: Int): String {
-        return if (isMouseSgr) {
-            "\u001b[<${button};${col};${row}M\u001b[<${button};${col};${row}m"
-        } else if (isMouseUrxvt) {
-            "\u001b[${button + 32};${col};${row}M\u001b[${3 + 32};${col};${row}M"
-        } else {
-            val press = "\u001b[M" + mouseField(button) + mouseField(col) + mouseField(row)
-            val release = "\u001b[M" + mouseField(3) + mouseField(col) + mouseField(row)
-            press + release
-        }
-    }
 
     fun resize(rows: Int, cols: Int) {
         lock.withLock {
@@ -238,6 +269,7 @@ class TerminalEmulator(
                 utf8ByteBuffer.compact()
             }
         }
+        flushPendingCallbacks()
         onScreenUpdate?.invoke()
     }
 
@@ -337,7 +369,10 @@ class TerminalEmulator(
                 buffer.cursorCol = nextTab.coerceAtMost(buffer.cols - 1)
                 buffer.isWrapPending = false
             }
-            '\u0007' -> onBell?.invoke()
+            '\u0007' -> {
+                val callback = onBell
+                if (callback != null) pendingCallbacks.add { callback() }
+            }
             '\u000e' -> activeCharsetSet = 1
             '\u000f' -> activeCharsetSet = 0
             else -> {
@@ -571,16 +606,20 @@ class TerminalEmulator(
                 buffer.eraseInLine(p1)
             }
             'L' -> {
-                val count = (if (p1 == 0) 1 else p1).coerceAtMost(buffer.rows)
-                for (i in 0 until count) {
-                    buffer.scrollDown(buffer.cursorRow, buffer.scrollBottom)
+                if (buffer.cursorRow in buffer.scrollTop..buffer.scrollBottom) {
+                    val count = (if (p1 == 0) 1 else p1).coerceAtMost(buffer.rows)
+                    for (i in 0 until count) {
+                        buffer.scrollDown(buffer.cursorRow, buffer.scrollBottom)
+                    }
                 }
                 buffer.isWrapPending = false
             }
             'M' -> {
-                val count = (if (p1 == 0) 1 else p1).coerceAtMost(buffer.rows)
-                for (i in 0 until count) {
-                    buffer.scrollUp(buffer.cursorRow, buffer.scrollBottom, addToHistory = false)
+                if (buffer.cursorRow in buffer.scrollTop..buffer.scrollBottom) {
+                    val count = (if (p1 == 0) 1 else p1).coerceAtMost(buffer.rows)
+                    for (i in 0 until count) {
+                        buffer.scrollUp(buffer.cursorRow, buffer.scrollBottom, addToHistory = false)
+                    }
                 }
                 buffer.isWrapPending = false
             }
@@ -641,22 +680,22 @@ class TerminalEmulator(
                     if (p1 == 6) {
                         val row = (buffer.cursorRow + 1).coerceIn(1, buffer.rows)
                         val col = (buffer.cursorCol + 1).coerceIn(1, buffer.cols)
-                        onSendResponse?.invoke("\u001b[${row};${col}R")
+                        queueResponse("\u001b[${row};${col}R")
                     } else if (p1 == 5) {
-                        onSendResponse?.invoke("\u001b[0n")
+                        queueResponse("\u001b[0n")
                     }
                 }
             }
             'c' -> {
                 if (csiPrefix == '>') {
-                    onSendResponse?.invoke("\u001b[>0;10;0c")
+                    queueResponse("\u001b[>0;10;0c")
                 } else {
-                    onSendResponse?.invoke("\u001b[?62;1;2;6;7;8;9c")
+                    queueResponse("\u001b[?62;1;2;6;7;8;9c")
                 }
             }
             't' -> {
                 if (p1 == 18) {
-                    onSendResponse?.invoke("\u001b[8;${buffer.rows};${buffer.cols}t")
+                    queueResponse("\u001b[8;${buffer.rows};${buffer.cols}t")
                 }
             }
             'r' -> {
@@ -744,7 +783,7 @@ class TerminalEmulator(
 
     private fun reportMode(mode: Int) {
         if (csiPrefix != '?') {
-            onSendResponse?.invoke("\u001b[$mode;0\$y")
+            queueResponse("\u001b[$mode;0\$y")
             return
         }
         fun flag(set: Boolean) = if (set) 1 else 2
@@ -765,7 +804,7 @@ class TerminalEmulator(
             2026 -> flag(syncUpdateSinceMs >= 0L)
             else -> 0
         }
-        onSendResponse?.invoke("\u001b[?$mode;$status\$y")
+        queueResponse("\u001b[?$mode;$status\$y")
     }
 
     private fun handleSgr() {
@@ -856,6 +895,13 @@ class TerminalEmulator(
                 49 -> buffer.currentBg = TerminalColor.DEFAULT_BG
                 in 90..97 -> buffer.currentFg = TerminalColor.ANSI_COLORS[code - 90 + 8]
                 in 100..107 -> buffer.currentBg = TerminalColor.ANSI_COLORS[code - 100 + 8]
+                else -> {
+                    if (i + 1 < csiParams.size && csiParamColon.getOrElse(i + 1) { false }) {
+                        var j = i + 1
+                        while (j < csiParams.size && csiParamColon.getOrElse(j) { false }) j++
+                        i = j - 1
+                    }
+                }
             }
             i++
         }
@@ -904,12 +950,18 @@ class TerminalEmulator(
         if (sep < 0) return
         val arg = full.substring(sep + 1)
         when (full.substring(0, sep)) {
-            "0", "2" -> if (!overflow) onTitleChange?.invoke(arg)
+            "0", "2" -> if (!overflow) {
+                val callback = onTitleChange
+                if (callback != null) pendingCallbacks.add { callback(arg) }
+            }
             "7" -> if (!overflow) {
                 val raw = if (arg.startsWith("file://")) arg.removePrefix("file://") else arg
                 val path = if (raw.startsWith("/")) raw else raw.substringAfter('/', "")
                 val decoded = runCatching { URLDecoder.decode(path.replace("+", "%2B"), "UTF-8") }.getOrDefault(path)
-                if (decoded.startsWith("/")) onWorkingDirectory?.invoke(decoded)
+                if (decoded.startsWith("/")) {
+                    val callback = onWorkingDirectory
+                    if (callback != null) pendingCallbacks.add { callback(decoded) }
+                }
             }
 
             "8" -> if (!overflow) handleHyperlink(arg)
@@ -938,7 +990,11 @@ class TerminalEmulator(
         if (data.isEmpty() || data == "?") return
         val bytes = Base64Lenient.decode(data, MAX_OSC52_BYTES) ?: return
         if (bytes.isEmpty()) return
-        onClipboardSet?.invoke(String(bytes, StandardCharsets.UTF_8))
+        val callback = onClipboardSet
+        if (callback != null) {
+            val text = String(bytes, StandardCharsets.UTF_8)
+            pendingCallbacks.add { callback(text) }
+        }
     }
 
     private fun handleShellIntegration(arg: String) {
@@ -950,7 +1006,11 @@ class TerminalEmulator(
                 commandStartMs = -1L
                 if (start >= 0L) {
                     val exit = arg.split(';').getOrNull(1)?.toIntOrNull()
-                    onCommandFinished?.invoke((monotonicMs() - start).coerceAtLeast(0L), exit)
+                    val callback = onCommandFinished
+                    if (callback != null) {
+                        val duration = (monotonicMs() - start).coerceAtLeast(0L)
+                        pendingCallbacks.add { callback(duration, exit) }
+                    }
                 }
             }
         }

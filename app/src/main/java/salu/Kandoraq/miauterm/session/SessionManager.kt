@@ -8,6 +8,9 @@ import android.util.Log
 import androidx.preference.PreferenceManager
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class SessionManager(private val context: Context) {
 
@@ -34,6 +37,14 @@ class SessionManager(private val context: Context) {
         Thread(runnable, "Miauterm-SessionStore").apply { isDaemon = true }
     }
 
+    private val startExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Miauterm-SessionStart").apply { isDaemon = true }
+    }
+
+    private val pendingSave = AtomicReference<(() -> Unit)?>(null)
+    private val saveRunning = AtomicBoolean(false)
+    private val saveGeneration = AtomicLong(0)
+
     private fun restoreEnabled() =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_RESTORE_SESSIONS, true)
 
@@ -46,21 +57,48 @@ class SessionManager(private val context: Context) {
             snapshot = ArrayList(sessions)
             current = currentSessionIndex
         }
-        try {
-            saveExecutor.execute {
+        val saved = snapshot.map { SessionStore.Saved(it.currentDirectory(), it.transcript(), it.sessionName) }
+        val state = SessionStore.State(saved, current.coerceAtLeast(0))
+        val generation = saveGeneration.incrementAndGet()
+        val task: () -> Unit = {
+            if (generation == saveGeneration.get()) {
                 try {
                     if (!restoreEnabled()) {
                         target.clear()
-                        return@execute
+                    } else {
+                        target.save(state)
                     }
-                    val saved = snapshot.map { SessionStore.Saved(it.currentDirectory(), it.transcript(), it.sessionName) }
-                    target.save(SessionStore.State(saved, current.coerceAtLeast(0)))
                 } catch (e: Exception) {
                     Log.w(TAG, "Could not keep the sessions: ${e.message}")
                 }
             }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
         }
+        pendingSave.set(task)
+        schedulePendingSave()
+    }
+
+    private fun schedulePendingSave() {
+        if (!saveRunning.compareAndSet(false, true)) return
+        try {
+            saveExecutor.execute {
+                while (true) {
+                    pendingSave.getAndSet(null)?.invoke()
+                    if (pendingSave.get() == null) {
+                        saveRunning.set(false)
+                        if (pendingSave.get() != null && saveRunning.compareAndSet(false, true)) continue
+                        break
+                    }
+                }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            saveRunning.set(false)
+            Log.w(TAG, "Session save was rejected: ${e.message}")
+        }
+    }
+
+    private fun cancelPendingSave() {
+        saveGeneration.incrementAndGet()
+        pendingSave.set(null)
     }
 
     fun restore(rows: Int, cols: Int, widthPx: Int, heightPx: Int): Boolean {
@@ -77,11 +115,7 @@ class SessionManager(private val context: Context) {
                     restoredOutput = saved.output,
                     sessionName = saved.name
                 )
-                if (session.isRunning) {
-                    started += index to session
-                } else {
-                    removeSession(session)
-                }
+                started += index to session
             }
         } finally {
             restoring = false
@@ -163,10 +197,19 @@ class SessionManager(private val context: Context) {
             sessions.add(session)
             currentSessionIndex = sessions.size - 1
         }
-        session.start()
+        try {
+            startExecutor.execute { session.start() }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            Log.w(TAG, "Session start was rejected: ${e.message}")
+            threadStartFallback(session)
+        }
         notifySessionChanged(session)
         saveState()
         return session
+    }
+
+    private fun threadStartFallback(session: TerminalSession) {
+        Thread({ session.start() }, "Miauterm-SessionStart").apply { isDaemon = true }.start()
     }
 
     fun switchTo(index: Int) {
@@ -186,7 +229,7 @@ class SessionManager(private val context: Context) {
     fun discardDeadSessions() {
         val dead: List<TerminalSession>
         synchronized(sessions) {
-            dead = sessions.filter { !it.isRunning }
+            dead = sessions.filter { !it.isRunning && !it.isStarting }
             if (dead.isEmpty()) return
             sessions.removeAll(dead.toSet())
             currentSessionIndex = if (sessions.isEmpty()) -1 else 0
@@ -234,6 +277,7 @@ class SessionManager(private val context: Context) {
             sessionsToDestroy.forEach { it.awaitProcessExit(3_000) }
         }
         if (forget) {
+            cancelPendingSave()
             val target = store
             if (waitForProcesses) {
                 try {

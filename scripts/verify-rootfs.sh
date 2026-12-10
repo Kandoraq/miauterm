@@ -34,7 +34,7 @@ for entry in arm64:arm64:linux/arm64 x64:amd64:linux/amd64 armv7:armhf:linux/arm
     # a runtime limitation and must not be inferred from a privileged CI chroot.
     docker run --rm --platform "$platform" \
         --volume "$rootfs:/mnt/debian" \
-        debian:trixie-slim \
+        debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 \
         sh -ec '
           backup=""
           if [ -e /mnt/debian/etc/resolv.conf ] || [ -L /mnt/debian/etc/resolv.conf ]; then
