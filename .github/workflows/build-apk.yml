@@ -125,7 +125,7 @@ jobs:
             cp "$APK" "$OUT"
             "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUT"
             "$BUILD_TOOLS/zipalign" -c -P 16 -v 4 "$OUT"
-            "$BUILD_TOOLS/aapt2" dump badging "$OUT" | grep -F "package: name='salu.Kandoraq.Miauterm'"
+            "$BUILD_TOOLS/aapt2" dump badging "$OUT" | grep -F "package: name='salu.Kandoraq.Miauterm.debug'"
             "$BUILD_TOOLS/aapt2" dump badging "$OUT" | grep -F "targetSdkVersion:'36'"
             "$BUILD_TOOLS/aapt2" dump badging "$OUT" | grep -F "native-code: '$abi'"
             unzip -t "$OUT" >/dev/null
