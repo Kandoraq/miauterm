@@ -49,18 +49,6 @@ class SettingsActivity : AppCompatActivity() {
     internal val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { confirmRestore(it) }
     }
-    internal val notificationPermissionRequest = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {}
-
-    internal fun requestNotificationPermissionIfNeeded() {
-        if (android.os.Build.VERSION.SDK_INT < 33) return
-        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) return
-        notificationPermissionRequest.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -839,15 +827,6 @@ class SettingsActivity : AppCompatActivity() {
                         }
                     }
                     false
-                }
-            }
-
-            listOf("notify_long_commands", "notify_servers").forEach { key ->
-                findPreference<SwitchPreferenceCompat>(key)?.setOnPreferenceChangeListener { _, newValue ->
-                    if (newValue == true) {
-                        (activity as? SettingsActivity)?.requestNotificationPermissionIfNeeded()
-                    }
-                    true
                 }
             }
 
