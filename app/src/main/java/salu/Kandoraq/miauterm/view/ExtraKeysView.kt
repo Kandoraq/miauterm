@@ -542,7 +542,9 @@ class ExtraKeysView @JvmOverloads constructor(
 
     private fun styleKey(btn: Button, on: Boolean) {
         btn.isSelected = on
-        btn.stateDescription = if (on) "On" else "Off"
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            btn.stateDescription = if (on) "On" else "Off"
+        }
         val p = Chrome.palette
         btn.background = Chrome.flatPressable(
             if (on) p.accentStrong else p.raised,

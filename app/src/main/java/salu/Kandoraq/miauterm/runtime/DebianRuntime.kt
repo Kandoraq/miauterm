@@ -531,7 +531,10 @@ object DebianRuntime {
         readerThread.start()
         val finished = process.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         if (!finished) {
-            killProcessTree(process.pid().toInt())
+            val rootPid = runCatching {
+                (process.javaClass.getDeclaredField("pid").apply { isAccessible = true }.get(process) as Number).toInt()
+            }.getOrDefault(-1)
+            if (rootPid > 0) killProcessTree(rootPid)
             runCatching { process.destroyForcibly() }
             runCatching { process.inputStream.close() }
             readerThread.join(2_000)

@@ -126,7 +126,9 @@ class SessionTabsView @JvmOverloads constructor(
             isClickable = true
             isFocusable = true
             contentDescription = tab.title
-            if (isActive) stateDescription = context.getString(R.string.session_selected)
+            if (isActive && android.os.Build.VERSION.SDK_INT >= 30) {
+                stateDescription = context.getString(R.string.session_selected)
+            }
             setOnClickListener {
                 if (index != active) it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onSelect?.invoke(index)
