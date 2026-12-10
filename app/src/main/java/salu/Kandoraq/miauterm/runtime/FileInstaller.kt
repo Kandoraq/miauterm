@@ -1,6 +1,7 @@
 package salu.Kandoraq.miauterm.runtime
 
 import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -21,12 +22,14 @@ internal object FileInstaller {
         }
         val dir = file.absoluteFile.parentFile ?: throw IOException("${file.path} has no directory")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("could not create ${dir.path}")
-        val tmp = File(dir, ".${file.name}.miauterm-new")
-        if (tmp.exists() || ElfLinkerPatcher.isSymlink(tmp)) {
-            if (!ElfLinkerPatcher.deleteIfExists(tmp)) throw IOException("could not clear ${tmp.path}")
-        }
+        val tmp = File(dir, ".${file.name}.miauterm-${java.util.UUID.randomUUID()}")
         try {
-            java.io.FileOutputStream(tmp).use { stream ->
+            val fd = Os.open(
+                tmp.absolutePath,
+                OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL or OsConstants.O_NOFOLLOW,
+                mode
+            )
+            java.io.FileOutputStream(fd).use { stream ->
                 stream.write(bytes)
                 stream.fd.sync()
             }
@@ -51,7 +54,7 @@ internal object FileInstaller {
     fun symlink(target: String, link: File): Boolean {
         if (ElfLinkerPatcher.readSymlink(link) == target) return false
         val dir = link.absoluteFile.parentFile ?: throw IOException("${link.path} has no directory")
-        val tmp = File(dir, ".${link.name}.miauterm-link")
+        val tmp = File(dir, ".${link.name}.miauterm-${java.util.UUID.randomUUID()}")
         ElfLinkerPatcher.deleteIfExists(tmp)
         if (!ElfLinkerPatcher.createSymlink(target, tmp)) throw IOException("could not create ${tmp.path}")
         if (!ElfLinkerPatcher.atomicReplace(tmp, link)) {
@@ -101,6 +104,66 @@ internal class FileLocks private constructor(
                 return null
             }
             return FileLocks(files, locks)
+        }
+    }
+}
+
+
+/**
+ * Process-wide gate between Debian installs (exclusive) and running sessions
+ * (shared). Session start acquires shared access for its lifetime; install
+ * waits for all sessions to end. The file lock in [FileLocks] still guards
+ * against a second process.
+ */
+internal object RootfsAccess {
+    private val monitor = Any()
+    private var readers = 0
+    private var writerActive = false
+    private var writersWaiting = 0
+
+    fun acquireShared(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        synchronized(monitor) {
+            while (writerActive || writersWaiting > 0) {
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0) return false
+                monitor.wait(remaining)
+            }
+            readers++
+            return true
+        }
+    }
+
+    fun releaseShared() {
+        synchronized(monitor) {
+            if (readers > 0) readers--
+            monitor.notifyAll()
+        }
+    }
+
+    fun acquireExclusive(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        synchronized(monitor) {
+            writersWaiting++
+            try {
+                while (writerActive || readers > 0) {
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0) return false
+                    monitor.wait(remaining)
+                }
+                writerActive = true
+                return true
+            } finally {
+                writersWaiting--
+                if (!writerActive) monitor.notifyAll()
+            }
+        }
+    }
+
+    fun releaseExclusive() {
+        synchronized(monitor) {
+            writerActive = false
+            monitor.notifyAll()
         }
     }
 }

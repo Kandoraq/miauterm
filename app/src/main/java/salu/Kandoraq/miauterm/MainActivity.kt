@@ -735,7 +735,7 @@ class MainActivity : AppCompatActivity() {
                 latch.countDown()
             }
         }
-        if (!latch.await(10, java.util.concurrent.TimeUnit.SECONDS)) return false
+        if (!latch.await(120, java.util.concurrent.TimeUnit.SECONDS)) return false
         return confirmed.get()
     }
 

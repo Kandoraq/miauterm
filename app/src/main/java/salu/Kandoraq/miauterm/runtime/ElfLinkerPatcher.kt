@@ -53,6 +53,29 @@ object ElfLinkerPatcher {
         } else false
     }
 
+    internal fun requireContained(root: File, target: File) {
+        val rootCanonical = runCatching { root.canonicalFile }.getOrDefault(root.absoluteFile)
+        val parent = target.absoluteFile.parentFile
+            ?: throw IllegalStateException("Refusing to write outside the Debian root filesystem: ${target.path}")
+        val parentCanonical = runCatching { parent.canonicalFile }.getOrDefault(parent.absoluteFile)
+        val rootPath = rootCanonical.path
+        check(parentCanonical.path == rootPath || parentCanonical.path.startsWith(rootPath + File.separator)) {
+            "Refusing to write outside the Debian root filesystem: ${target.path}"
+        }
+        val relative = try {
+            parentCanonical.toPath().relativeTo(rootCanonical.toPath())
+        } catch (_: Exception) {
+            return
+        }
+        var current = rootCanonical
+        for (segment in relative) {
+            current = File(current, segment.toString())
+            check(!isSymlink(current)) {
+                "Refusing to write through a symlink inside the Debian root filesystem: ${current.path}"
+            }
+        }
+    }
+
     internal fun readSymlink(file: File): String? {
         if (supportsNioSymlinks() && isSymlink(file)) {
             runCatching { Files.readSymbolicLink(file.toPath()).toString() }.getOrNull()?.let { return it }
@@ -567,9 +590,14 @@ object ElfLinkerPatcher {
 
             if (modified) {
                 val parent = file.parentFile ?: return
-                val tmp = File(parent, "${file.name}.ctx_patch_tmp")
+                val tmp = File(parent, "${file.name}.ctx_patch_tmp-${java.util.UUID.randomUUID()}")
                 deleteIfExists(tmp)
-                tmp.outputStream().use { it.write(bytes) }
+                val tmpFd = Os.open(
+                    tmp.absolutePath,
+                    OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL or OsConstants.O_NOFOLLOW,
+                    448
+                )
+                java.io.FileOutputStream(tmpFd).use { it.write(bytes) }
                 tmp.setExecutable(true, true)
                 tmp.setReadable(true, true)
                 tmp.setWritable(true, true)

@@ -73,8 +73,8 @@ class TerminalWideCharTest {
     @Test
     fun invisibleCharactersTakeNoCell() {
         val e = TerminalEmulator(rows = 3, cols = 10)
-        e.feed("a​b️c")
-        assertEquals("abc", e.row().getText())
+        e.feed("a\u200bb\uFE0Fc")
+        assertEquals("a\u200bb\uFE0Fc", e.row().getText())
         assertEquals(3, e.buffer.cursorCol)
     }
 

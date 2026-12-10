@@ -7,6 +7,7 @@ import salu.Kandoraq.miauterm.emulator.TerminalEmulator
 import salu.Kandoraq.miauterm.pty.PtyProcess
 import salu.Kandoraq.miauterm.runtime.DebianRuntime
 import salu.Kandoraq.miauterm.runtime.Environment
+import salu.Kandoraq.miauterm.runtime.RootfsAccess
 import salu.Kandoraq.miauterm.runtime.GuestArch
 import java.io.File
 import java.io.IOException
@@ -34,6 +35,9 @@ class TerminalSession(
     private var ptyProcess: PtyProcess? = null
     private var readerThread: Thread? = null
     private val rootfsRecoveryStarted = AtomicBoolean(false)
+    private val sharedAccessHeld = AtomicBoolean(false)
+
+    var stopOtherSessionsBeforeRepair: (() -> Unit)? = null
     private val starting = AtomicBoolean(false)
     private val destroyed = AtomicBoolean(false)
     @Volatile
@@ -135,6 +139,10 @@ class TerminalSession(
                 DebianRuntime.recordRuntimeEvent(context, "Failsafe session requested; home=${home.absolutePath}")
             } else {
                 val root = Environment.getMiautermRoot(context)
+                if (!RootfsAccess.acquireShared(600_000)) {
+                    throw IllegalStateException("Another Debian operation is in progress; try again in a moment")
+                }
+                sharedAccessHeld.set(true)
                 if (root.isDirectory) {
                     stage = "checking Debian usr-merge links"
                     DebianRuntime.repairUsrMergeLinks(root)
@@ -171,6 +179,7 @@ class TerminalSession(
                         emulator.processInput(noticeBytes, 0, noticeBytes.size)
                         thread(name = "Miauterm-rootfs-repair") {
                             try {
+                                runCatching { stopOtherSessionsBeforeRepair?.invoke() }
                                 val repaired = runCatching { DebianRuntime.install(context) }.getOrDefault(false)
                                 val repairedShell = DebianRuntime.shellPathForSession(root)
                                 if (repaired && repairedShell != null && repairedShell.isFile && repairedShell.canExecute()) {
@@ -330,6 +339,9 @@ class TerminalSession(
             starting.set(false)
             isStarting = false
             startLatch.countDown()
+            if (!isRunning && sharedAccessHeld.compareAndSet(true, false)) {
+                RootfsAccess.releaseShared()
+            }
         }
     }
 
@@ -416,6 +428,9 @@ class TerminalSession(
     fun destroy() {
         runCatching { destroyed.set(true) }
         isRunning = false
+        if (sharedAccessHeld.compareAndSet(true, false)) {
+            RootfsAccess.releaseShared()
+        }
         writeExecutor.shutdownNow()
         ptyProcess?.destroy()
         val reader = readerThread ?: return

@@ -42,6 +42,7 @@ class SettingsActivity : AppCompatActivity() {
     internal val backupPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri?.let {
             runDebianOperation(getString(R.string.debian_backup_done), closeSettings = false) { context ->
+                stopSessionsAndForget(context)
                 DebianBackup.export(context, it)
             }
         }

@@ -11,6 +11,8 @@ internal object MiautermCommandInstaller {
 
     fun install(context: Context, root: File) {
         val command = File(root, COMMAND_PATH)
+        ElfLinkerPatcher.requireContained(root, command)
+        ElfLinkerPatcher.requireContained(root, File(root, NOTIFY_SEND_PATH))
         val script = context.assets.open("miauterm-cmd").use { it.readBytes() }
         FileInstaller.install(command, script, MODE_EXECUTABLE)
         check(command.canExecute()) { "Could not make miauterm-cmd executable" }
@@ -20,6 +22,10 @@ internal object MiautermCommandInstaller {
 
     fun removeLegacySu(root: File) {
         val legacySu = File(root, LEGACY_SU_PATH)
+        if (runCatching { ElfLinkerPatcher.requireContained(root, legacySu) }.isFailure) {
+            android.util.Log.w("MiautermCommandInstaller", "Skipping legacy su removal outside the Debian root filesystem")
+            return
+        }
         val content = runCatching { legacySu.readText() }.getOrNull() ?: return
         if (content.contains("miauterm-cmd run su") && !legacySu.delete()) {
             android.util.Log.w(

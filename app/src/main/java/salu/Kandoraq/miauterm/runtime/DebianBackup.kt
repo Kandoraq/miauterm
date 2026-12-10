@@ -20,8 +20,19 @@ object DebianBackup {
     private const val FORMAT_VERSION = 1
     private const val MAX_IMPORT_BYTES = 2L * 1024 * 1024 * 1024
     private const val MAX_MANIFEST_BYTES = 32 * 1024 * 1024
+    private const val MAX_ENTRIES = 250_000
+    private const val MAX_PATH_LENGTH = 4096
 
     fun export(context: Context, uri: Uri) {
+        if (!RootfsAccess.acquireExclusive(600_000)) error("Debian sessions are still running; close them and try again")
+        try {
+            exportLocked(context, uri)
+        } finally {
+            RootfsAccess.releaseExclusive()
+        }
+    }
+
+    private fun exportLocked(context: Context, uri: Uri) {
         val root = Environment.getMiautermRoot(context)
         require(isDebian(root)) { "Debian is not installed" }
         val lock = FileLocks.tryLock(listOf(File(context.filesDir, ".debian-install.lock")))
@@ -57,10 +68,23 @@ object DebianBackup {
                         }
                         OsConstants.S_IFREG -> {
                             item.put("type", "file")
-                            entries.put(item)
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                            var size = 0L
                             zip.putNextEntry(ZipEntry(ROOT_PREFIX + relative))
-                            file.inputStream().buffered().use { input -> input.copyTo(zip) }
+                            file.inputStream().buffered().use { input ->
+                                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    digest.update(buffer, 0, count)
+                                    size += count
+                                    zip.write(buffer, 0, count)
+                                }
+                            }
                             zip.closeEntry()
+                            item.put("size", size)
+                                .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
+                            entries.put(item)
                         }
                         OsConstants.S_IFLNK -> {
                             item.put("type", "symlink").put("target", Os.readlink(file.absolutePath))
@@ -110,8 +134,28 @@ object DebianBackup {
                     "directory" -> require(zip.getEntry(ROOT_PREFIX + path.trimEnd('/') + "/") != null) {
                         "Backup entry is missing: $path"
                     }
-                    "file" -> require(zip.getEntry(ROOT_PREFIX + path) != null) {
-                        "Backup entry is missing: $path"
+                    "file" -> {
+                        val entry = zip.getEntry(ROOT_PREFIX + path)
+                        require(entry != null) { "Backup entry is missing: $path" }
+                        val expectedSize = item.optLong("size", -1L)
+                        val expectedHash = item.optString("sha256").takeIf { it.isNotEmpty() }
+                        if (expectedSize >= 0 || expectedHash != null) {
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                            var size = 0L
+                            zip.getInputStream(entry).use { input ->
+                                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    digest.update(buffer, 0, count)
+                                    size += count
+                                }
+                            }
+                            if (expectedSize >= 0) require(size == expectedSize) { "Backup file size changed during export: $path" }
+                            if (expectedHash != null) require(digest.digest().joinToString("") { "%02x".format(it) } == expectedHash) {
+                                "Backup file changed during export: $path"
+                            }
+                        }
                     }
                     "symlink" -> Unit
                     else -> error("Unknown backup entry type")
@@ -121,6 +165,15 @@ object DebianBackup {
     }
 
     fun import(context: Context, uri: Uri) {
+        if (!RootfsAccess.acquireExclusive(600_000)) error("Debian sessions are still running; close them and try again")
+        try {
+            importLocked(context, uri)
+        } finally {
+            RootfsAccess.releaseExclusive()
+        }
+    }
+
+    private fun importLocked(context: Context, uri: Uri) {
         val lock = FileLocks.tryLock(listOf(File(context.filesDir, ".debian-install.lock")))
             ?: error("Another Debian operation is already in progress")
         lock.use {
@@ -179,6 +232,7 @@ object DebianBackup {
                     "Unsupported backup format"
                 }
                 val entries = manifest.getJSONArray("entries")
+                require(entries.length() <= MAX_ENTRIES) { "Backup has too many entries" }
                 val metadata = HashMap<String, JSONObject>(entries.length())
                 for (index in 0 until entries.length()) {
                     val item = entries.getJSONObject(index)
@@ -193,9 +247,12 @@ object DebianBackup {
                     }
                 }
                 var written = 0L
+                var created = 0L
                 val zipEntries = zip.entries()
                 while (zipEntries.hasMoreElements()) {
                     val item = zipEntries.nextElement()
+                    created++
+                    require(created <= MAX_ENTRIES) { "Backup has too many entries" }
                     if (!item.name.startsWith(ROOT_PREFIX) || item.name == ROOT_PREFIX) continue
                     val path = safePath(item.name.removePrefix(ROOT_PREFIX).trimEnd('/'))
                     val meta = metadata[path] ?: error("Backup metadata is incomplete")
@@ -204,17 +261,27 @@ object DebianBackup {
                         "directory" -> target.mkdirs()
                         "file" -> {
                             target.parentFile?.mkdirs()
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                            var fileSize = 0L
                             zip.getInputStream(item).use { source ->
                                 target.outputStream().buffered().use { sink ->
                                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                                     while (true) {
                                         val count = source.read(buffer)
                                         if (count < 0) break
+                                        digest.update(buffer, 0, count)
+                                        fileSize += count
                                         written += count
                                         require(written <= MAX_IMPORT_BYTES) { "Expanded backup is too large" }
                                         sink.write(buffer, 0, count)
                                     }
                                 }
+                            }
+                            val expectedSize = meta.optLong("size", -1L)
+                            if (expectedSize >= 0) require(fileSize == expectedSize) { "Restored file size does not match the backup: $path" }
+                            val expectedHash = meta.optString("sha256").takeIf { it.isNotEmpty() }
+                            if (expectedHash != null) require(digest.digest().joinToString("") { "%02x".format(it) } == expectedHash) {
+                                "Restored file content does not match the backup: $path"
                             }
                             Os.chmod(target.absolutePath, meta.getInt("mode") and 0x1ff)
                         }
@@ -256,14 +323,22 @@ object DebianBackup {
                 error("Cannot install restored Debian system")
             }
             if (runCatching { DebianRuntime.verifyRootfs(root) }.isFailure) {
-                SafeDelete.deleteRecursively(failed)
-                if (root.renameTo(failed) && previous.isDirectory && previous.renameTo(root)) {
+                val failedCleared = SafeDelete.deleteRecursively(failed)
+                val badMoved = failedCleared && root.renameTo(failed)
+                if (badMoved && previous.isDirectory && previous.renameTo(root)) {
                     error("Restored Debian system failed verification; the previous system was restored")
+                }
+                if (previous.isDirectory) {
+                    error("Restored Debian system failed verification and rollback failed; the previous system is kept at ${previous.absolutePath}")
                 }
                 error("Restored Debian system failed verification")
             }
-            SafeDelete.deleteRecursively(previous)
-            SafeDelete.deleteRecursively(failed)
+            if (!SafeDelete.deleteRecursively(previous)) {
+                android.util.Log.w("DebianBackup", "Could not remove the previous restore backup")
+            }
+            if (!SafeDelete.deleteRecursively(failed)) {
+                android.util.Log.w("DebianBackup", "Could not remove the failed restore directory")
+            }
         } finally {
             SafeDelete.deleteRecursively(staging)
         }
@@ -300,7 +375,7 @@ object DebianBackup {
     }
 
     private fun safePath(path: String): String {
-        require(path.isNotEmpty() && !path.startsWith('/') && '\u0000' !in path) { "Invalid backup path" }
+        require(path.isNotEmpty() && path.length <= MAX_PATH_LENGTH && !path.startsWith('/') && '\u0000' !in path) { "Invalid backup path" }
         require(path.split('/').none { it == ".." || it == "." || it.isEmpty() }) { "Invalid backup path" }
         return path
     }

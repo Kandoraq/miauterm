@@ -37,6 +37,12 @@ object DebianRuntime {
     private val networkMaintenance = Executors.newSingleThreadExecutor { task ->
         Thread(task, "Miauterm-NetworkSetup").apply { isDaemon = true }
     }
+    private val hostRefreshExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Miauterm-HostRefresh").apply { isDaemon = true }
+    }
+    private const val MAX_REPOSITORY_HOSTS = 64
+    private const val MAX_SOURCE_BYTES = 1024 * 1024
+    private const val HOST_REFRESH_DEADLINE_MS = 60_000L
     private val pendingHostRefreshes = ConcurrentHashMap.newKeySet<String>()
     private const val VERSION = 19
     private const val PORT_REMAP_GUEST_PATH = "/usr/lib/miauterm/libportmap.so"
@@ -112,13 +118,22 @@ object DebianRuntime {
         force: Boolean = false,
         isCancelled: (() -> Boolean)? = null
     ): Boolean {
-        val installLock = FileLocks.tryLock(listOf(File(context.filesDir, ".debian-install.lock")))
-        if (installLock == null) {
-            lastInstallError = "Another Debian installation is already in progress"
+        if (!RootfsAccess.acquireExclusive(600_000)) {
+            lastInstallError = "Debian sessions are still running; close them and try again"
             Log.w(TAG, lastInstallError.orEmpty())
             return false
         }
-        return installLock.use { installRootfs(context, onProgress, force, isCancelled) }
+        try {
+            val installLock = FileLocks.tryLock(listOf(File(context.filesDir, ".debian-install.lock")))
+            if (installLock == null) {
+                lastInstallError = "Another Debian installation is already in progress"
+                Log.w(TAG, lastInstallError.orEmpty())
+                return false
+            }
+            return installLock.use { installRootfs(context, onProgress, force, isCancelled) }
+        } finally {
+            RootfsAccess.releaseExclusive()
+        }
     }
 
     private fun checkNotCancelled(isCancelled: (() -> Boolean)?) {
@@ -184,8 +199,12 @@ object DebianRuntime {
                     onProgress?.invoke(100)
                     return true
                 }
-                if (!force && existingRootWorks && reinstallConfirmation?.invoke() != true) {
-                    lastInstallError = "Debian rootfs is from an older bundled version; confirm the upgrade to replace it."
+                if (!force && reinstallConfirmation?.invoke() != true) {
+                    lastInstallError = if (existingRootWorks) {
+                        "Debian rootfs is from an older bundled version; confirm the upgrade to replace it."
+                    } else {
+                        "Debian rootfs is damaged or missing essential files; confirm replacing it. Replacing removes packages and files inside Debian."
+                    }
                     Log.w(TAG, lastInstallError.orEmpty())
                     return false
                 }
@@ -253,12 +272,16 @@ object DebianRuntime {
     internal fun prepareHome(root: File) {
         val rootHome = File(root, "root")
         val legacyConfig = File(rootHome, ".cortex")
-        if (legacyConfig.isDirectory) {
+        if (legacyConfig.isDirectory && !ElfLinkerPatcher.isSymlink(legacyConfig)) {
+            ElfLinkerPatcher.requireContained(root, legacyConfig)
             val configDir = File(rootHome, ".config/miauterm")
+            ElfLinkerPatcher.requireContained(root, configDir)
             val known = legacyConfig.listFiles().orEmpty()
             configDir.mkdirs()
             known.filter { it.isFile && it.name in setOf("keys", "keys.example", "font.ttf") }.forEach { old ->
+                ElfLinkerPatcher.requireContained(root, old)
                 val target = File(configDir, old.name)
+                ElfLinkerPatcher.requireContained(root, target)
                 if (!target.exists()) old.copyTo(target)
             }
             SafeDelete.deleteRecursively(legacyConfig)
@@ -280,10 +303,12 @@ object DebianRuntime {
         }
 
         val profileDirectory = File(root, "etc/profile.d")
+        ElfLinkerPatcher.requireContained(root, profileDirectory)
         check(profileDirectory.isDirectory || profileDirectory.mkdirs()) {
             "Could not create the Linux login profile directory"
         }
         val aptConfigDirectory = File(root, "etc/apt/apt.conf.d")
+        ElfLinkerPatcher.requireContained(root, aptConfigDirectory)
         check(!ElfLinkerPatcher.isSymlink(aptConfigDirectory) &&
             (aptConfigDirectory.isDirectory || aptConfigDirectory.mkdirs())
         ) {
@@ -293,6 +318,7 @@ object DebianRuntime {
         check(!ElfLinkerPatcher.isSymlink(aptTerminalConfig)) {
             "Debian apt terminal configuration must not be a symlink"
         }
+        ElfLinkerPatcher.requireContained(root, aptTerminalConfig)
         FileInstaller.install(
             aptTerminalConfig,
             "Dpkg::Use-Pty \"0\";\nDpkg::Progress-Fancy \"0\";\n",
@@ -308,15 +334,18 @@ object DebianRuntime {
             "${loginDefsText.trimEnd()}${if (loginDefsText.isBlank()) "" else "\n"}CREATE_HOME yes\n"
         }
         if (updatedLoginDefs != loginDefsText) {
+            ElfLinkerPatcher.requireContained(root, loginDefs)
             FileInstaller.install(loginDefs, updatedLoginDefs, 420)
         }
         val motd = File(root, "etc/motd")
+        ElfLinkerPatcher.requireContained(root, motd)
         if (!ElfLinkerPatcher.isSymlink(motd)) {
             if (!motd.exists() || (motd.isFile && motd.length() == 0L)) {
                 motd.writeText("Welcome to Debian in Miauterm.\n\n")
             }
         }
         val motdProfile = File(profileDirectory, "99-miauterm-motd.sh")
+        ElfLinkerPatcher.requireContained(root, motdProfile)
         FileInstaller.install(
             motdProfile,
             "case \$- in\n" +
@@ -330,6 +359,7 @@ object DebianRuntime {
             420
         )
         val promptProfile = File(profileDirectory, "99-miauterm-prompt.sh")
+        ElfLinkerPatcher.requireContained(root, promptProfile)
         FileInstaller.install(
             promptProfile,
             "# Managed by Miauterm.\n" +
@@ -345,6 +375,7 @@ object DebianRuntime {
             420
         )
         val colorsProfile = File(profileDirectory, "99-miauterm-colors.sh")
+        ElfLinkerPatcher.requireContained(root, colorsProfile)
         FileInstaller.install(
             colorsProfile,
             "case \$- in *i*) ;; *) return ;; esac\n" +
@@ -480,39 +511,39 @@ object DebianRuntime {
     }
 
     private fun runProcess(process: Process, timeoutMs: Long): Pair<String, Int> {
-        val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
-        val watchdog = Thread {
-            try {
-                Thread.sleep(timeoutMs)
-            } catch (_: InterruptedException) {
-                return@Thread
-            }
-            if (runCatching { process.exitValue() }.isFailure) {
-                timedOut.set(true)
-                runCatching { process.destroy() }
-            }
-        }
-        watchdog.isDaemon = true
-        watchdog.start()
         val output = StringBuilder()
-        try {
-            process.inputStream.bufferedReader().use { reader ->
-                val buffer = CharArray(4096)
-                while (true) {
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    output.append(buffer, 0, count)
-                    if (output.length > 4096) output.delete(0, output.length - 2048)
+        val readerThread = Thread({
+            try {
+                process.inputStream.bufferedReader().use { reader ->
+                    val buffer = CharArray(4096)
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        synchronized(output) {
+                            output.append(buffer, 0, count)
+                            if (output.length > 4096) output.delete(0, output.length - 2048)
+                        }
+                    }
                 }
+            } catch (_: Exception) {
             }
-        } finally {
-            watchdog.interrupt()
-        }
-        if (timedOut.get()) {
-            process.destroy()
+        }, "Miauterm-ProotProbe").apply { isDaemon = true }
+        readerThread.start()
+        val finished = process.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (!finished) {
+            runCatching { process.toHandle().descendants().forEach { it.destroyForcibly() } }
+            runCatching { process.destroyForcibly() }
+            runCatching { process.inputStream.close() }
+            readerThread.join(2_000)
             throw IllegalStateException("Linux command timed out after ${timeoutMs / 1000} seconds")
         }
-        return output.toString().trim() to process.waitFor()
+        readerThread.join(2_000)
+        if (readerThread.isAlive) {
+            runCatching { process.inputStream.close() }
+            readerThread.join(1_000)
+        }
+        val text = synchronized(output) { output.toString().trim() }
+        return text to process.exitValue()
     }
 
     private fun nativeLibraryFile(context: Context, name: String): File {
@@ -587,6 +618,7 @@ object DebianRuntime {
         for ((name, target) in listOf("bin" to "usr/bin", "sbin" to "usr/sbin", "lib" to "usr/lib")) {
             val link = File(root, name)
             val targetDir = File(root, target)
+            ElfLinkerPatcher.requireContained(root, targetDir)
             if (!targetDir.exists() && !ElfLinkerPatcher.isSymlink(targetDir)) {
                 check(targetDir.mkdirs()) { "Could not create Debian /$target directory" }
             }
@@ -916,7 +948,7 @@ object DebianRuntime {
     private fun refreshRepositoryHostsAsync(context: Context, root: File) {
         val key = root.absolutePath
         if (!pendingHostRefreshes.add(key)) return
-        networkMaintenance.execute {
+        hostRefreshExecutor.execute {
             try {
                 val mappings = refreshRepositoryHosts(root)
                 recordRuntimeEvent(
@@ -942,18 +974,31 @@ object DebianRuntime {
         }.filterNotNull()
         val urlPattern = Regex("https?://[^\\s,]+", RegexOption.IGNORE_CASE)
         val hosts = sourceFiles.asSequence()
-            .flatMap { file -> runCatching { file.readLines() }.getOrDefault(emptyList()).asSequence() }
+            .flatMap { file ->
+                if (runCatching { file.length() }.getOrDefault(0L) > MAX_SOURCE_BYTES) {
+                    emptySequence()
+                } else {
+                    runCatching { file.readLines() }.getOrDefault(emptyList()).asSequence()
+                }
+            }
             .filterNot { it.trimStart().startsWith('#') }
             .flatMap { line -> urlPattern.findAll(line).map { it.value.trimEnd('.', ';') } }
             .mapNotNull { url -> runCatching { URI(url).host?.lowercase() }.getOrNull() }
             .filter { it.isNotBlank() }
             .distinct()
+            .take(MAX_REPOSITORY_HOSTS)
             .toList()
 
-        val mappings = hosts.flatMap { host ->
-            resolveRepositoryHost(host).map { (it.hostAddress ?: it.toString()) to host }
-        }.distinct()
+        val deadline = System.currentTimeMillis() + HOST_REFRESH_DEADLINE_MS
+        val mappings = hosts.asSequence()
+            .takeWhile { System.currentTimeMillis() < deadline }
+            .flatMap { host ->
+                resolveRepositoryHost(host).map { (it.hostAddress ?: it.toString()) to host }
+            }
+            .distinct()
+            .toList()
         val hostsFile = File(root, "etc/hosts")
+        ElfLinkerPatcher.requireContained(root, hostsFile)
         check(!ElfLinkerPatcher.isSymlink(hostsFile)) {
             "Debian /etc/hosts must not be a symlink"
         }

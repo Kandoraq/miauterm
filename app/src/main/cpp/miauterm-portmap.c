@@ -111,12 +111,14 @@ int gethostname(char *name, size_t length) {
         }
         return next_gethostname(name, length);
     }
-    if (!name || length == 0 || strnlen(hostname, length) >= length) {
+    if (!name || length == 0) {
         errno = ENAMETOOLONG;
         return -1;
     }
     const size_t hostname_length = strlen(hostname);
-    memcpy(name, hostname, hostname_length + 1);
+    const size_t count = hostname_length < length ? hostname_length : length - 1;
+    memcpy(name, hostname, count);
+    name[count] = '\0';
     return 0;
 }
 

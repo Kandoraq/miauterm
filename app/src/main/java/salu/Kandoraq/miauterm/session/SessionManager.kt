@@ -178,6 +178,9 @@ class SessionManager(private val context: Context) {
         session.restoredOutput = restoredOutput
         session.numberProvider = { synchronized(sessions) { sessions.indexOf(session) + 1 }.coerceAtLeast(1) }
         session.onWorkingDirectoryChanged = { notifySessionChanged(session) }
+        session.stopOtherSessionsBeforeRepair = {
+            snapshot().filter { it !== session }.forEach { other -> removeSession(other) }
+        }
         val startTime = System.currentTimeMillis()
         session.onSessionFinished = { exitCode ->
             val duration = System.currentTimeMillis() - startTime
