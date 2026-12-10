@@ -34,6 +34,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions {
+        // The plain JUnit suites drive TerminalColor, whose rgb/argb calls hit
+        // android.graphics.Color stubs. Robolectric suites do not need this;
+        // the blanket default stays scoped to this module only.
+        unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
