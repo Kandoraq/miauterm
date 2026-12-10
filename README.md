@@ -144,15 +144,15 @@ This is a manual recovery path, not a supported distribution importer. The bundl
 
 ## Download
 
-Download the signed APK for your device from the [latest Miauterm release](https://github.com/Kandoraq/miauterm/releases/latest): ARM64, ARMv7, or x64. Each release includes the three installable signed APKs, their SHA-256 checksums, per-architecture ProGuard mapping files, and debug APKs. Open the latest release to download the assets for your device.
+Download the signed APK for your device from the [latest Miauterm release](https://github.com/Kandoraq/miauterm/releases/latest): ARM64, ARMv7, or x64. Each release groups its assets by filename prefix: `01-APK-` for the three signed installable APKs, `02-TXT-` for the install and ABI notes, and `03-SHA256-` for the APK checksums. Debug APKs and ProGuard mapping files are not published as release assets. Open the latest release and install only the APK matching your device ABI.
 
 This version uses the new Android application ID `salu.Kandoraq.Miauterm`. It installs separately from earlier Miauterm releases; their private data is not migrated.
 
-The [Releases page](https://github.com/Kandoraq/miauterm/releases) contains the current APKs and their checksums. The [Build APK workflow](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml) validates the Debian rootfs for all three architectures, builds each APK, and verifies every release package before publishing it. Use the Settings update check to receive a notification when GitHub has a newer release; it opens the release in your browser so the APK can be downloaded manually.
+The [Releases page](https://github.com/Kandoraq/miauterm/releases) contains the current APKs and their checksums. Each `03-SHA256-...apk.sha256` file names the matching `01-APK-...apk` file. The [Build APK workflow](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml) validates the Debian rootfs for all three architectures, builds each APK, and verifies every release package before publishing it. Use the Settings update check to receive a notification when GitHub has a newer release; it opens the release in your browser so the APK can be downloaded manually.
 
 ### Release history
 
-The [release notes directory](.github/release-notes/) contains changes for [0.1.0](.github/release-notes/v0.1.0.md), [0.1.1](.github/release-notes/v0.1.1.md), [0.1.2-coral](.github/release-notes/v0.1.2-coral.md), [0.1.3-coral](.github/release-notes/v0.1.3-coral.md), [0.1.4-coral](.github/release-notes/v0.1.4-coral.md), [0.1.5-coral](.github/release-notes/v0.1.5-coral.md), [0.1.6-coral](.github/release-notes/v0.1.6-coral.md), [0.1.7-coral](.github/release-notes/v0.1.7-coral.md), [0.1.9-coral](.github/release-notes/v0.1.9-coral.md), and [0.2.0](.github/release-notes/v0.2.0.md).
+The [release notes directory](.github/release-notes/) contains changes for [0.1.0](.github/release-notes/v0.1.0.md), [0.1.1](.github/release-notes/v0.1.1.md), [0.1.2-coral](.github/release-notes/v0.1.2-coral.md), [0.1.3-coral](.github/release-notes/v0.1.3-coral.md), [0.1.4-coral](.github/release-notes/v0.1.4-coral.md), [0.1.5-coral](.github/release-notes/v0.1.5-coral.md), [0.1.6-coral](.github/release-notes/v0.1.6-coral.md), [0.1.7-coral](.github/release-notes/v0.1.7-coral.md), [0.1.8-coral](.github/release-notes/v0.1.8-coral.md), [0.1.9-coral](.github/release-notes/v0.1.9-coral.md), and [0.2.0](.github/release-notes/v0.2.0.md).
 
 ## Terminal commands and fonts
 
@@ -178,7 +178,7 @@ The app command service must be active for `miauterm-cmd` commands to reach Andr
 
 ## Build from source
 
-GitHub Actions runs unit tests, Android lint, and the three debug builds on every push to `main`. A manual workflow run with a release tag also builds and signs the three release APKs, verifies every package, and publishes the APKs with checksums and mapping files. The workflow uses Java 21, Gradle 9.9.3, Android Gradle plugin 9.5.3, Kotlin 2.5.0, Android SDK platform 37.2, NDK 26.1.10909125, and CMake 3.22.1.
+GitHub Actions runs unit tests, Android lint, and the three debug builds on every push to `main`. A manual workflow run with a release tag also builds and signs the three release APKs, verifies every package, and publishes APKs, a TXT install guide, and SHA-256 files in separate filename groups. The workflow uses Java 21, Gradle 9.9.3, Android Gradle plugin 9.5.3, Kotlin 2.5.0, Android SDK platform 37.2, NDK 26.1.10909125, and CMake 3.22.1.
 
 The prebuilt PRoot binaries, Debian archives, and port mapping libraries are committed, so a normal build needs Java 21 and the Android SDK. To assemble a debug APK:
 
@@ -198,7 +198,7 @@ To build signed release APKs locally, set `RELEASE_STORE_FILE`, `RELEASE_STORE_P
 
 The CI workflow also runs `scripts/verify-rootfs.sh`. That check needs Docker with ARM64 and ARMv7 emulation available and validates commands in each bundled Debian archive.
 
-To inspect CI build results, open [Actions](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml). The debug job validates all three root filesystems, runs tests and lint, then packages and checks the three debug APKs. The release job verifies each APK signature, ABI, embedded rootfs hash, 16 KB alignment, and checksum before publishing.
+To inspect CI build results, open [Actions](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml). The debug job validates all three root filesystems, runs tests and lint, then packages and checks the three debug APKs. Debug APKs remain a short-lived GitHub Actions artifact for CI review; they are not attached to public releases. The release job verifies each APK signature, ABI, embedded rootfs hash, 16 KB alignment, and checksum before publishing the grouped APK, TXT, and SHA256 assets.
 
 ## Project structure
 
