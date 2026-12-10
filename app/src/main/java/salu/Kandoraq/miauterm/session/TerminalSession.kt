@@ -339,8 +339,12 @@ class TerminalSession(
             starting.set(false)
             isStarting = false
             startLatch.countDown()
-            if (!isRunning && sharedAccessHeld.compareAndSet(true, false)) {
-                RootfsAccess.releaseShared()
+            if (!isRunning) {
+                runCatching {
+                    if (sharedAccessHeld.compareAndSet(true, false)) {
+                        RootfsAccess.releaseShared()
+                    }
+                }
             }
         }
     }
@@ -428,8 +432,10 @@ class TerminalSession(
     fun destroy() {
         runCatching { destroyed.set(true) }
         isRunning = false
-        if (sharedAccessHeld.compareAndSet(true, false)) {
-            RootfsAccess.releaseShared()
+        runCatching {
+            if (sharedAccessHeld.compareAndSet(true, false)) {
+                RootfsAccess.releaseShared()
+            }
         }
         writeExecutor.shutdownNow()
         ptyProcess?.destroy()
