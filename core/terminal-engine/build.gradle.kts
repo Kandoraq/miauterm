@@ -34,8 +34,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions {
-        // Robolectric needs Android stub defaults; disable only with explicit stubs for each call.
-        unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
