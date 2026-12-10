@@ -144,11 +144,11 @@ This is a manual recovery path, not a supported distribution importer. The bundl
 
 ## Download
 
-Download the signed APK for your device from the [latest Miauterm release](https://github.com/Kandoraq/miauterm/releases/latest): ARM64, ARMv7, or x64. Each release groups its assets by filename prefix: `01-APK-` for the three signed installable APKs, `02-TXT-` for the install and ABI notes, and `03-SHA256-` for the APK checksums. Debug APKs and ProGuard mapping files are not published as release assets. Open the latest release and install only the APK matching your device ABI.
+Download the signed APK for your device from the [latest Miauterm release](https://github.com/Kandoraq/miauterm/releases/latest): ARM64, ARMv7, or x64. Each release groups its assets by filename prefix: `APK-` for the three signed installable APKs, `TXT-` for the install and ABI notes, and `SHA-` for the APK checksums. Debug APKs and ProGuard mapping files are not published as release assets. Open the latest release and install only the APK matching your device ABI.
 
 This version uses the new Android application ID `salu.Kandoraq.Miauterm`. It installs separately from earlier Miauterm releases; their private data is not migrated.
 
-The [Releases page](https://github.com/Kandoraq/miauterm/releases) contains the current APKs and their checksums. Each `03-SHA256-...apk.sha256` file names the matching `01-APK-...apk` file. The [Build APK workflow](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml) validates the Debian rootfs for all three architectures, builds each APK, and verifies every release package before publishing it. Use the Settings update check to receive a notification when GitHub has a newer release; it opens the release in your browser so the APK can be downloaded manually.
+The [Releases page](https://github.com/Kandoraq/miauterm/releases) contains the current APKs and their checksums. Each `SHA-...apk.sha256` file names the matching `APK-...apk` file. The [Build APK workflow](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml) validates the Debian rootfs for all three architectures, builds each APK, and verifies every release package before publishing it. Use the Settings update check to receive a notification when GitHub has a newer release; it opens the release in your browser so the APK can be downloaded manually.
 
 ### Release history
 
@@ -202,41 +202,341 @@ To inspect CI build results, open [Actions](https://github.com/Kandoraq/miauterm
 
 ## Project structure
 
+This tree lists every tracked repository file. Generated build output and local working notes are excluded.
+
 ```text
 miauterm/
 ├── .github/
-│   ├── release-notes/            Release notes per tag
-│   └── workflows/build-apk.yml   Three-flavor build, test, and release workflow
+│   ├── dependabot.yml
+│   ├── release-notes/
+│   │   ├── v0.1.0.md
+│   │   ├── v0.1.1.md
+│   │   ├── v0.1.2-coral.md
+│   │   ├── v0.1.3-coral.md
+│   │   ├── v0.1.4-coral.md
+│   │   ├── v0.1.5-coral.md
+│   │   ├── v0.1.6-coral.md
+│   │   ├── v0.1.7-coral.md
+│   │   ├── v0.1.8-coral.md
+│   │   ├── v0.1.9-coral.md
+│   │   └── v0.2.0.md
+│   └── workflows/
+│       └── build-apk.yml
+├── .gitignore
 ├── app/
-│   ├── src/
-│   │   ├── arm64/assets/         debian-arm64.tar.zst
-│   │   ├── armv7/assets/         debian-armhf.tar.zst
-│   │   ├── x64/assets/           debian-amd64.tar.zst
-│   │   ├── main/
-│   │   │   ├── assets/
-│   │   │   │   ├── fonts/        Bundled terminal fonts
-│   │   │   │   ├── licenses/     Third-party notices
-│   │   │   │   ├── portmap/      Guest-only port mapping libraries per ABI
-│   │   │   │   ├── miauterm-cmd  App command helper
-│   │   │   │   └── ...
-│   │   │   ├── java/             Android app and terminal engine sources
-│   │   │   ├── jniLibs/          Static PRoot and loader per ABI
-│   │   │   └── res/              Layouts, themes, drawables, strings
-│   │   └── test/                 Unit and Robolectric tests
-│   └── build.gradle.kts          SDK 36, min SDK 29, ABI flavors, signing
-├── core/terminal-engine/         Native PTY and terminal engine module
-├── docs/                         Images and security notes
+│   ├── build.gradle.kts
+│   ├── lint.xml
+│   ├── proguard-rules.pro
+│   └── src/
+│       ├── arm64/
+│       │   └── assets/
+│       │       └── debian-arm64.tar.zst
+│       ├── armv7/
+│       │   └── assets/
+│       │       └── debian-armhf.tar.zst
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   ├── assets/
+│       │   │   ├── fonts/
+│       │   │   │   ├── FiraCode.ttf
+│       │   │   │   └── JetBrainsMono.ttf
+│       │   │   ├── licenses/
+│       │   │   │   ├── ANDROID-SHMEM-COPYRIGHT.txt
+│       │   │   │   ├── LICENSE
+│       │   │   │   ├── OFL-1.1.txt
+│       │   │   │   ├── PROOT-COPYING.txt
+│       │   │   │   ├── TALLOC-COPYING.txt
+│       │   │   │   ├── THIRD_PARTY_NOTICES.md
+│       │   │   │   └── zstd-LICENSE.txt
+│       │   │   ├── miauterm-cmd
+│       │   │   └── portmap/
+│       │   │       ├── arm64-v8a/
+│       │   │       │   └── libmiauterm-portmap.so
+│       │   │       ├── armeabi-v7a/
+│       │   │       │   └── libmiauterm-portmap.so
+│       │   │       └── x86_64/
+│       │   │           └── libmiauterm-portmap.so
+│       │   ├── cpp/
+│       │   │   └── miauterm-portmap.c
+│       │   ├── java/
+│       │   │   └── salu/
+│       │   │       └── Kandoraq/
+│       │   │           └── miauterm/
+│       │   │               ├── api/
+│       │   │               │   ├── ApiCommands.kt
+│       │   │               │   ├── ApiProtocol.kt
+│       │   │               │   └── ApiServer.kt
+│       │   │               ├── BootstrapDialog.kt
+│       │   │               ├── DebianFilesActivity.kt
+│       │   │               ├── GitHubUpdateChecker.kt
+│       │   │               ├── MainActivity.kt
+│       │   │               ├── MiautermApp.kt
+│       │   │               ├── runtime/
+│       │   │               │   ├── DebianBackup.kt
+│       │   │               │   ├── DebianOperationRunner.kt
+│       │   │               │   ├── DebianRuntime.kt
+│       │   │               │   ├── ElfLinkerPatcher.kt
+│       │   │               │   ├── Environment.kt
+│       │   │               │   ├── FileInstaller.kt
+│       │   │               │   ├── GuestArch.kt
+│       │   │               │   ├── MiautermCommandInstaller.kt
+│       │   │               │   └── SafeDelete.kt
+│       │   │               ├── service/
+│       │   │               │   ├── LocalServers.kt
+│       │   │               │   ├── MiautermService.kt
+│       │   │               │   └── ServerPorts.kt
+│       │   │               ├── session/
+│       │   │               │   ├── CommandNotifications.kt
+│       │   │               │   ├── SessionAdapter.kt
+│       │   │               │   ├── SessionManager.kt
+│       │   │               │   ├── SessionPrompt.kt
+│       │   │               │   ├── SessionStore.kt
+│       │   │               │   ├── TerminalBridge.kt
+│       │   │               │   └── TerminalSession.kt
+│       │   │               ├── SettingsActivity.kt
+│       │   │               ├── SettingsStyle.kt
+│       │   │               └── view/
+│       │   │                   ├── Chrome.kt
+│       │   │                   ├── ChromeDialog.kt
+│       │   │                   ├── ExtraKeysConfig.kt
+│       │   │                   ├── ExtraKeysLayout.kt
+│       │   │                   ├── ExtraKeysView.kt
+│       │   │                   ├── SessionTabsView.kt
+│       │   │                   └── TerminalView.kt
+│       │   ├── jniLibs/
+│       │   │   ├── arm64-v8a/
+│       │   │   │   ├── libproot.so
+│       │   │   │   └── libprootloader.so
+│       │   │   ├── armeabi-v7a/
+│       │   │   │   ├── libproot.so
+│       │   │   │   └── libprootloader.so
+│       │   │   └── x86_64/
+│       │   │       ├── libproot.so
+│       │   │       └── libprootloader.so
+│       │   └── res/
+│       │       ├── drawable/
+│       │       │   ├── ic_add.xml
+│       │       │   ├── ic_arrow_back.xml
+│       │       │   ├── ic_backup.xml
+│       │       │   ├── ic_bug_report.xml
+│       │       │   ├── ic_build.xml
+│       │       │   ├── ic_clipboard.xml
+│       │       │   ├── ic_close.xml
+│       │       │   ├── ic_delete.xml
+│       │       │   ├── ic_file.xml
+│       │       │   ├── ic_folder.xml
+│       │       │   ├── ic_folder_shared.xml
+│       │       │   ├── ic_history.xml
+│       │       │   ├── ic_info.xml
+│       │       │   ├── ic_keyboard.xml
+│       │       │   ├── ic_layers.xml
+│       │       │   ├── ic_lightbulb.xml
+│       │       │   ├── ic_more_vert.xml
+│       │       │   ├── ic_notification.xml
+│       │       │   ├── ic_notifications.xml
+│       │       │   ├── ic_person.xml
+│       │       │   ├── ic_receipt.xml
+│       │       │   ├── ic_restart.xml
+│       │       │   ├── ic_restore.xml
+│       │       │   ├── ic_schedule.xml
+│       │       │   ├── ic_server.xml
+│       │       │   ├── ic_settings.xml
+│       │       │   ├── ic_shield.xml
+│       │       │   ├── ic_text_fields.xml
+│       │       │   ├── ic_tune.xml
+│       │       │   └── ic_update.xml
+│       │       ├── layout/
+│       │       │   ├── activity_debian_files.xml
+│       │       │   ├── activity_main.xml
+│       │       │   ├── activity_settings.xml
+│       │       │   ├── dialog_bootstrap.xml
+│       │       │   ├── item_debian_file.xml
+│       │       │   └── item_session.xml
+│       │       ├── mipmap-anydpi-v26/
+│       │       │   ├── ic_launcher.xml
+│       │       │   └── ic_launcher_round.xml
+│       │       ├── mipmap-hdpi/
+│       │       │   ├── ic_launcher.png
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher_monochrome.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── mipmap-mdpi/
+│       │       │   ├── ic_launcher.png
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher_monochrome.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── mipmap-xhdpi/
+│       │       │   ├── ic_launcher.png
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher_monochrome.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── mipmap-xxhdpi/
+│       │       │   ├── ic_launcher.png
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher_monochrome.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── mipmap-xxxhdpi/
+│       │       │   ├── ic_launcher.png
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher_monochrome.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── values/
+│       │       │   ├── arrays.xml
+│       │       │   ├── colors.xml
+│       │       │   ├── ic_launcher_background.xml
+│       │       │   ├── strings.xml
+│       │       │   └── themes.xml
+│       │       └── xml/
+│       │           ├── file_paths.xml
+│       │           ├── locales_config.xml
+│       │           ├── root_preferences.xml
+│       │           └── shortcuts.xml
+│       ├── test/
+│       │   └── java/
+│       │       └── salu/
+│       │           └── Kandoraq/
+│       │               └── miauterm/
+│       │                   ├── api/
+│       │                   │   ├── ApiCommandsTest.kt
+│       │                   │   ├── ApiProtocolTest.kt
+│       │                   │   └── ApiServerStartupTest.kt
+│       │                   ├── runtime/
+│       │                   │   ├── DebianBackupSecurityTest.kt
+│       │                   │   ├── DebianRuntimeDnsTest.kt
+│       │                   │   ├── DebianRuntimeRootfsTest.kt
+│       │                   │   ├── ElfLinkerPatcherTest.kt
+│       │                   │   ├── FileCompatibilityTest.kt
+│       │                   │   ├── FileInstallerTest.kt
+│       │                   │   ├── FileLocksTest.kt
+│       │                   │   ├── MiautermCommandInstallerTest.kt
+│       │                   │   ├── ShadowJavaFilesOs.java
+│       │                   │   └── SharedFolderAccessTest.kt
+│       │                   ├── service/
+│       │                   │   ├── LocalServerLinkTest.kt
+│       │                   │   └── ServerPortsTest.kt
+│       │                   ├── session/
+│       │                   │   ├── CommandNotificationsTest.kt
+│       │                   │   ├── SessionPromptTest.kt
+│       │                   │   ├── SessionStoreTest.kt
+│       │                   │   ├── TerminalBridgeClipboardTest.kt
+│       │                   │   └── TerminalSessionTest.kt
+│       │                   └── view/
+│       │                       ├── ActionPopupPositionTest.kt
+│       │                       ├── ChromeTest.kt
+│       │                       ├── ExtraKeysConfigTest.kt
+│       │                       ├── ExtraKeysLayoutTest.kt
+│       │                       ├── ExtraKeysViewTest.kt
+│       │                       ├── PinchTextSizeTest.kt
+│       │                       └── TerminalInterfaceTest.kt
+│       └── x64/
+│           └── assets/
+│               └── debian-amd64.tar.zst
+├── build.gradle.kts
+├── core/
+│   └── terminal-engine/
+│       ├── build.gradle.kts
+│       └── src/
+│           ├── main/
+│           │   ├── cpp/
+│           │   │   ├── CMakeLists.txt
+│           │   │   ├── miauterm-pty.c
+│           │   │   └── zstd/
+│           │   │       ├── common/
+│           │   │       │   ├── allocations.h
+│           │   │       │   ├── bits.h
+│           │   │       │   ├── bitstream.h
+│           │   │       │   ├── compiler.h
+│           │   │       │   ├── cpu.h
+│           │   │       │   ├── debug.c
+│           │   │       │   ├── debug.h
+│           │   │       │   ├── entropy_common.c
+│           │   │       │   ├── error_private.c
+│           │   │       │   ├── error_private.h
+│           │   │       │   ├── fse.h
+│           │   │       │   ├── fse_decompress.c
+│           │   │       │   ├── huf.h
+│           │   │       │   ├── mem.h
+│           │   │       │   ├── portability_macros.h
+│           │   │       │   ├── xxhash.h
+│           │   │       │   ├── zstd_common.c
+│           │   │       │   ├── zstd_deps.h
+│           │   │       │   ├── zstd_internal.h
+│           │   │       │   └── zstd_trace.h
+│           │   │       ├── decompress/
+│           │   │       │   ├── huf_decompress.c
+│           │   │       │   ├── zstd_ddict.c
+│           │   │       │   ├── zstd_ddict.h
+│           │   │       │   ├── zstd_decompress.c
+│           │   │       │   ├── zstd_decompress_block.c
+│           │   │       │   ├── zstd_decompress_block.h
+│           │   │       │   └── zstd_decompress_internal.h
+│           │   │       ├── LICENSE
+│           │   │       ├── zstd.h
+│           │   │       ├── zstd_decoder.c
+│           │   │       └── zstd_errors.h
+│           │   └── java/
+│           │       └── salu/
+│           │           └── Kandoraq/
+│           │               └── miauterm/
+│           │                   ├── emulator/
+│           │                   │   ├── Base64Lenient.kt
+│           │                   │   ├── CharWidth.kt
+│           │                   │   ├── KeyMapper.kt
+│           │                   │   ├── TerminalBuffer.kt
+│           │                   │   ├── TerminalColor.kt
+│           │                   │   ├── TerminalEmulator.kt
+│           │                   │   ├── TerminalRow.kt
+│           │                   │   └── TerminalSearch.kt
+│           │                   ├── pty/
+│           │                   │   ├── ProcessReapCoordinator.kt
+│           │                   │   ├── PtyNative.kt
+│           │                   │   └── PtyProcess.kt
+│           │                   └── view/
+│           │                       └── Sextants.kt
+│           └── test/
+│               └── java/
+│                   └── salu/
+│                       └── Kandoraq/
+│                           └── miauterm/
+│                               ├── emulator/
+│                               │   ├── CharWidthTest.kt
+│                               │   ├── KeyMapperTest.kt
+│                               │   ├── TerminalAstralCharTest.kt
+│                               │   ├── TerminalBufferTest.kt
+│                               │   ├── TerminalEmulatorTest.kt
+│                               │   ├── TerminalEmulatorUtf8Test.kt
+│                               │   ├── TerminalEngineFixesTest.kt
+│                               │   ├── TerminalModesTest.kt
+│                               │   ├── TerminalOscTest.kt
+│                               │   ├── TerminalReflowTest.kt
+│                               │   ├── TerminalSchemeChangeTest.kt
+│                               │   ├── TerminalScrollEquivalenceTest.kt
+│                               │   ├── TerminalTranscriptTest.kt
+│                               │   └── TerminalWideCharTest.kt
+│                               └── pty/
+│                                   └── ProcessReapCoordinatorTest.kt
+├── docs/
+│   ├── images/
+│   │   ├── miauterm-banner.png
+│   │   └── miauterm-icon.png
+│   └── SECURITY.md
+├── gradle/
+│   ├── libs.versions.toml
+│   └── wrapper/
+│       ├── gradle-wrapper.jar
+│       └── gradle-wrapper.properties
+├── gradle.properties
+├── gradlew
+├── gradlew.bat
+├── LICENSE
+├── README.md
 ├── scripts/
 │   ├── build-port-remap.sh
 │   ├── package-debian-rootfs.sh
 │   ├── sanitize-rootfs-tar.py
 │   └── verify-rootfs.sh
-├── gradle/libs.versions.toml     Dependency and plugin versions
-├── build.gradle.kts
 ├── settings.gradle.kts
-├── README.md
-├── THIRD_PARTY_NOTICES.md
-└── LICENSE
+└── THIRD_PARTY_NOTICES.md
 ```
 
 The `salu.Kandoraq.miauterm` source package and `core/terminal-engine` contain upstream-derived code alongside Miauterm changes. The package names do not imply that Miauterm authored the retained upstream components. The Android application ID is `salu.Kandoraq.Miauterm`; it differs from earlier Miauterm releases and installs as a separate app without migrating their private data.

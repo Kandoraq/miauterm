@@ -236,7 +236,7 @@ jobs:
           do
             IFS=: read -r flavor abi rootfs_name rootfs_file elf_machine <<<"$entry"
             APK="app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
-            OUT="dist/01-APK-Miauterm-${RELEASE_TAG}-$flavor.apk"
+            OUT="dist/APK-Miauterm-${RELEASE_TAG}-$flavor.apk"
             test -f "$APK"
             cp "$APK" "$OUT"
             "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUT"
@@ -262,10 +262,10 @@ jobs:
             PACKAGED_ROOTFS_SHA="$(unzip -p "$OUT" "assets/$rootfs_file" | sha256sum | cut -d ' ' -f 1)"
             test "$PACKAGED_ROOTFS_SHA" = "$EXPECTED_ROOTFS_SHA"
           done
-          printf 'Choose the APK matching your device ABI: arm64 for arm64-v8a, armv7 for armeabi-v7a, or x64 for x86_64. Install only one APK. The SHA256 files verify the matching APK.\n' > "dist/02-TXT-Miauterm-${RELEASE_TAG}-README.txt"
+          printf 'Choose the APK matching your device ABI: arm64 for arm64-v8a, armv7 for armeabi-v7a, or x64 for x86_64. Install only one APK. The SHA256 files verify the matching APK.\n' > "dist/TXT-Miauterm-${RELEASE_TAG}-README.txt"
           for flavor in arm64 armv7 x64; do
-            APK="01-APK-Miauterm-${RELEASE_TAG}-${flavor}.apk"
-            (cd dist && sha256sum "$APK" > "03-SHA256-Miauterm-${RELEASE_TAG}-${flavor}.apk.sha256")
+            APK="APK-Miauterm-${RELEASE_TAG}-${flavor}.apk"
+            (cd dist && sha256sum "$APK" > "SHA-Miauterm-${RELEASE_TAG}-${flavor}.apk.sha256")
           done
       - name: Publish APKs and checksums to GitHub Release
         env:
@@ -274,13 +274,13 @@ jobs:
         run: |
           set -euo pipefail
           RELEASE_FILES=(
-            dist/01-APK-Miauterm-${RELEASE_TAG}-arm64.apk
-            dist/01-APK-Miauterm-${RELEASE_TAG}-armv7.apk
-            dist/01-APK-Miauterm-${RELEASE_TAG}-x64.apk
-            dist/02-TXT-Miauterm-${RELEASE_TAG}-README.txt
-            dist/03-SHA256-Miauterm-${RELEASE_TAG}-arm64.apk.sha256
-            dist/03-SHA256-Miauterm-${RELEASE_TAG}-armv7.apk.sha256
-            dist/03-SHA256-Miauterm-${RELEASE_TAG}-x64.apk.sha256
+            dist/APK-Miauterm-${RELEASE_TAG}-arm64.apk
+            dist/APK-Miauterm-${RELEASE_TAG}-armv7.apk
+            dist/APK-Miauterm-${RELEASE_TAG}-x64.apk
+            dist/TXT-Miauterm-${RELEASE_TAG}-README.txt
+            dist/SHA-Miauterm-${RELEASE_TAG}-arm64.apk.sha256
+            dist/SHA-Miauterm-${RELEASE_TAG}-armv7.apk.sha256
+            dist/SHA-Miauterm-${RELEASE_TAG}-x64.apk.sha256
           )
           for asset in "${RELEASE_FILES[@]}"; do test -f "$asset"; done
           NOTES_FILE=".github/release-notes/${RELEASE_TAG}.md"
