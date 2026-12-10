@@ -15,6 +15,7 @@ import java.lang.ref.WeakReference
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -63,6 +64,7 @@ class MainActivity : AppCompatActivity() {
         private const val SHORTCUT_NEW_SESSION = "new_session"
         private const val SHORTCUT_FAILSAFE = "failsafe"
         private const val SHORTCUT_SETTINGS = "settings"
+        private const val PREF_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
 
         private fun runBootstrapOnce(
             app: android.content.Context,
@@ -119,6 +121,10 @@ class MainActivity : AppCompatActivity() {
     private var shortcutNewSession = false
     private var shortcutSettings = false
     private var releaseCheckStarted = false
+
+    private val notificationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -834,6 +840,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startInitialSession() {
+        requestNotificationPermissionOnFirstLaunch()
         applyExtraKeys()
         sessionManager.discardDeadSessions()
         if (shortcutNewSession) {
@@ -843,6 +850,17 @@ class MainActivity : AppCompatActivity() {
         } else {
             openInitialSession()
         }
+    }
+
+    private fun requestNotificationPermissionOnFirstLaunch() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val preferences = PreferenceManager.getDefaultSharedPreferences(this)
+        if (preferences.getBoolean(PREF_NOTIFICATION_PERMISSION_ASKED, false)) return
+        preferences.edit().putBoolean(PREF_NOTIFICATION_PERMISSION_ASKED, true).apply()
+        notificationPermissionRequest.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun openInitialSession() {
