@@ -63,7 +63,7 @@ object ElfLinkerPatcher {
             "Refusing to write outside the Debian root filesystem: ${target.path}"
         }
         val relative = try {
-            parentCanonical.toPath().relativeTo(rootCanonical.toPath())
+            rootCanonical.toPath().relativize(parentCanonical.toPath())
         } catch (_: Exception) {
             return
         }

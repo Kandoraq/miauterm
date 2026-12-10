@@ -12,8 +12,6 @@ class TerminalRow(val cols: Int) {
     val fgColors = IntArray(cols) { TerminalColor.DEFAULT_FG }
     val bgColors = IntArray(cols) { TerminalColor.DEFAULT_BG }
     val styles = ByteArray(cols) { 0 }
-    val isSearchMatch = BooleanArray(cols) { false }
-    val isSearchCurrent = BooleanArray(cols) { false }
     val isUrlLink = BooleanArray(cols) { false }
     var isWrapped: Boolean = false
 
@@ -53,8 +51,6 @@ class TerminalRow(val cols: Int) {
         fgColors[i] = TerminalColor.DEFAULT_FG
         bgColors[i] = TerminalColor.DEFAULT_BG
         styles[i] = 0
-        isSearchMatch[i] = false
-        isSearchCurrent[i] = false
         isUrlLink[i] = false
         setLink(i, null)
         clearCombining(i)
@@ -197,8 +193,6 @@ class TerminalRow(val cols: Int) {
         fgColors.fill(fg)
         bgColors.fill(bg)
         styles.fill(0)
-        isSearchMatch.fill(false)
-        isSearchCurrent.fill(false)
         isUrlLink.fill(false)
         hasUrlFlags = false
         links = null
@@ -219,8 +213,6 @@ class TerminalRow(val cols: Int) {
             fgColors[col] = fg
             bgColors[col] = bg
             styles[col] = style
-            isSearchMatch[col] = false
-            isSearchCurrent[col] = false
             isUrlLink[col] = false
             setLink(col, link)
             clearCombining(col)
@@ -238,8 +230,6 @@ class TerminalRow(val cols: Int) {
             fgColors[i] = fg
             bgColors[i] = bg
             styles[i] = style
-            isSearchMatch[i] = false
-            isSearchCurrent[i] = false
             isUrlLink[i] = false
             setLink(i, link)
             clearCombining(i)
@@ -256,8 +246,6 @@ class TerminalRow(val cols: Int) {
         fgColors.fill(fg, from, to)
         bgColors.fill(bg, from, to)
         styles.fill(style, from, to)
-        isSearchMatch.fill(false, from, to)
-        isSearchCurrent.fill(false, from, to)
         isUrlLink.fill(false, from, to)
         if (link != null || links != null) {
             for (c in from until to) setLink(c, link)
@@ -268,12 +256,6 @@ class TerminalRow(val cols: Int) {
         refreshHasCombining()
     }
 
-    fun clearSearchFlags() {
-        for (i in 0 until cols) {
-            isSearchMatch[i] = false
-            isSearchCurrent[i] = false
-        }
-    }
 
     var hasUrlFlags: Boolean = false
 
@@ -289,10 +271,6 @@ class TerminalRow(val cols: Int) {
         System.arraycopy(other.fgColors, 0, fgColors, 0, count)
         System.arraycopy(other.bgColors, 0, bgColors, 0, count)
         System.arraycopy(other.styles, 0, styles, 0, count)
-        val mCount = minOf(cols, other.isSearchMatch.size)
-        System.arraycopy(other.isSearchMatch, 0, isSearchMatch, 0, mCount)
-        val cCount = minOf(cols, other.isSearchCurrent.size)
-        System.arraycopy(other.isSearchCurrent, 0, isSearchCurrent, 0, cCount)
         val uCount = minOf(cols, other.isUrlLink.size)
         System.arraycopy(other.isUrlLink, 0, isUrlLink, 0, uCount)
         hasUrlFlags = other.hasUrlFlags
@@ -337,8 +315,6 @@ class TerminalRow(val cols: Int) {
             System.arraycopy(fgColors, startCol + clampedCount, fgColors, startCol, shiftCount)
             System.arraycopy(bgColors, startCol + clampedCount, bgColors, startCol, shiftCount)
             System.arraycopy(styles, startCol + clampedCount, styles, startCol, shiftCount)
-            System.arraycopy(isSearchMatch, startCol + clampedCount, isSearchMatch, startCol, shiftCount)
-            System.arraycopy(isSearchCurrent, startCol + clampedCount, isSearchCurrent, startCol, shiftCount)
             System.arraycopy(isUrlLink, startCol + clampedCount, isUrlLink, startCol, shiftCount)
             links?.let { System.arraycopy(it, startCol + clampedCount, it, startCol, shiftCount) }
             astral?.let { System.arraycopy(it, startCol + clampedCount, it, startCol, shiftCount) }
@@ -350,8 +326,6 @@ class TerminalRow(val cols: Int) {
             fgColors[i] = fg
             bgColors[i] = bg
             styles[i] = 0
-            isSearchMatch[i] = false
-            isSearchCurrent[i] = false
             isUrlLink[i] = false
             links?.let { l -> if (i in l.indices) l[i] = null }
             astral?.let { a -> if (i in a.indices) a[i] = 0 }
@@ -371,8 +345,6 @@ class TerminalRow(val cols: Int) {
             System.arraycopy(fgColors, startCol, fgColors, startCol + clampedCount, shiftCount)
             System.arraycopy(bgColors, startCol, bgColors, startCol + clampedCount, shiftCount)
             System.arraycopy(styles, startCol, styles, startCol + clampedCount, shiftCount)
-            System.arraycopy(isSearchMatch, startCol, isSearchMatch, startCol + clampedCount, shiftCount)
-            System.arraycopy(isSearchCurrent, startCol, isSearchCurrent, startCol + clampedCount, shiftCount)
             System.arraycopy(isUrlLink, startCol, isUrlLink, startCol + clampedCount, shiftCount)
             links?.let { System.arraycopy(it, startCol, it, startCol + clampedCount, shiftCount) }
             astral?.let { System.arraycopy(it, startCol, it, startCol + clampedCount, shiftCount) }
@@ -383,8 +355,6 @@ class TerminalRow(val cols: Int) {
             fgColors[i] = fg
             bgColors[i] = bg
             styles[i] = 0
-            isSearchMatch[i] = false
-            isSearchCurrent[i] = false
             isUrlLink[i] = false
             links?.let { l -> if (i in l.indices) l[i] = null }
             astral?.let { a -> if (i in a.indices) a[i] = 0 }

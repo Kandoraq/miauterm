@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Miauterm</string>
+    <string name="drawer_signature_title" translatable="false">&gt;_ Miauterm</string>
     <string name="shortcut_new_session" translatable="false">New session</string>
     <string name="shortcut_new_session_long" translatable="false">Start a Debian session</string>
     <string name="shortcut_failsafe" translatable="false">Failsafe</string>
@@ -10,6 +11,7 @@
     <string name="shortcut_settings_confirm">Open Miauterm settings?</string>
     <string name="shortcut_failsafe_confirm">Start a failsafe session with the Android system shell?</string>
     <string name="settings_title">Settings</string>
+    <string name="session_selected">Selected</string>
 
     <!-- Generic buttons -->
     <string name="yes">Yes</string>
@@ -48,20 +50,20 @@
     <string name="default_localhost" translatable="false">localhost</string>
     <string name="pref_cat_network" translatable="false">Network</string>
     <string name="pref_network_settings_toggle" translatable="false">Custom DNS and hostname</string>
-    <string name="pref_network_settings_closed" translatable="false">Tap to configure Debian network identity.</string>
-    <string name="pref_network_settings_open" translatable="false">DNS and hostname options are shown below.</string>
+    <string name="pref_network_settings_closed" translatable="false">Tap to configure Debian network identity</string>
+    <string name="pref_network_settings_open" translatable="false">DNS and hostname options are shown below</string>
     <string name="pref_custom_dns_title" translatable="false">DNS servers</string>
     <string name="pref_custom_dns_summary" translatable="false">Comma-separated IP addresses. Leave empty to use Android DNS with fallback servers.</string>
     <string name="pref_custom_dns_dialog" translatable="false">DNS server IP addresses</string>
-    <string name="pref_custom_dns_invalid" translatable="false">Enter up to three valid IPv4 or IPv6 addresses, separated by commas.</string>
+    <string name="pref_custom_dns_invalid" translatable="false">Enter up to three valid IPv4 or IPv6 addresses, separated by commas</string>
     <string name="pref_custom_hostname_title" translatable="false">Debian hostname</string>
     <string name="pref_custom_hostname_summary" translatable="false">Used for the shell prompt and $HOSTNAME. Empty uses localhost.</string>
     <string name="pref_custom_hostname_dialog" translatable="false">Hostname</string>
-    <string name="pref_custom_hostname_invalid" translatable="false">Use a valid hostname with letters, numbers, dots, or hyphens.</string>
+    <string name="pref_custom_hostname_invalid" translatable="false">Use a valid hostname with letters, numbers, dots, or hyphens</string>
     <string name="pref_reset_network_title" translatable="false">Reset DNS and hostname</string>
-    <string name="pref_reset_network_summary" translatable="false">Restore the default DNS servers and hostname.</string>
+    <string name="pref_reset_network_summary" translatable="false">Restore the default DNS servers and hostname</string>
     <string name="session_label">session %1$d</string>
-    <string name="max_sessions_reached" translatable="false">Miauterm supports up to 8 sessions.</string>
+    <string name="max_sessions_reached" translatable="false">Miauterm supports up to 8 sessions</string>
     <string name="close_session">Close session</string>
     <string name="settings_linux_system_fallback" translatable="false">Linux system</string>
     <string name="files_android_folder" translatable="false">android</string>
@@ -69,27 +71,24 @@
     <string name="exit_confirm_message">Do you want to close this terminal session?</string>
 
     <!-- Search bar -->
-    <string name="search_hint">Search terminal…</string>
-    <string name="search_previous">Previous match</string>
-    <string name="search_next">Next match</string>
-    <string name="search_close">Close search</string>
 
     <!-- First start -->
     <string name="bootstrap_title">Preparing Debian</string>
     <string name="bootstrap_progress">Extracting the root filesystem</string>
     <string name="debian_install_failed" translatable="false">Could not install Debian. Free up storage and restart Miauterm.</string>
     <string name="debian_install_failed_details" translatable="false">Debian could not start: %1$s</string>
+    <string name="debian_install_retry">Retry setup</string>
 
     <!-- Storage permission -->
     <string name="storage_permission_open_failed">Unable to open permission settings</string>
     <string name="pref_shared_folder_access_title">Download and Documents access</string>
-    <string name="pref_shared_folder_access_summary">Enable access to mount Download and Documents in new Linux sessions.</string>
-    <string name="shared_folder_access_enabled">Download and Documents will be mounted in new Linux sessions.</string>
+    <string name="pref_shared_folder_access_summary">Enable access to mount Download and Documents in new Linux sessions</string>
+    <string name="shared_folder_access_enabled">Download and Documents will be mounted in new Linux sessions</string>
     <string name="shared_folder_access_disabled">Sharing is off. Turn it on to request access; running sessions are unchanged.</string>
     <string name="shared_folder_access_granted_toast">Access enabled for new Linux sessions. Restart a session to use it.</string>
     <string name="shared_folder_access_denied_toast">Access was not granted. You can still use Debian without shared folders.</string>
     <string name="shared_folder_permission_denied_title">Storage access not granted</string>
-    <string name="shared_folder_permission_denied_message">Allow storage access in Android app settings to share Download and Documents with Debian.</string>
+    <string name="shared_folder_permission_denied_message">Allow storage access in Android app settings to share Download and Documents with Debian</string>
     <string name="open_settings">Open settings</string>
 
     <!-- Updates -->
@@ -106,7 +105,7 @@
     <string name="update_available_message">A new version of Miauterm is available.\n\nCurrent version: %1$s\nLatest version: %2$s\n\n</string>
     <string name="update_whats_new">What\'s New:\n</string>
     <string name="update_button_update">Update</string>
-    <string name="update_up_to_date_message">Miauterm is up to date.</string>
+    <string name="update_up_to_date_message">Miauterm is up to date</string>
     <string name="update_settings_open_failed">Failed to open settings: %1$s</string>
     <string name="update_temp_file_failed">Failed to create temporary update file</string>
     <string name="update_preparing">Preparing update…</string>
@@ -118,7 +117,7 @@
     <string name="update_download_failed_message">Failed to download update: %1$s\n\nWould you like to retry?</string>
     <string name="update_apk_missing">Downloaded APK file is missing or corrupted</string>
     <string name="update_verification_failed_title">Update Verification Failed</string>
-    <string name="update_verification_failed_message">The downloaded update could not be verified or its digital signature does not match this app.</string>
+    <string name="update_verification_failed_message">The downloaded update could not be verified or its digital signature does not match this app</string>
     <string name="update_install_permission_title">Install Permission Required</string>
     <string name="update_install_permission_message">Miauterm needs permission to install downloaded APK updates. Please enable \'Allow from this source\' for Miauterm in system settings.</string>
     <string name="update_installer_failed">Failed to launch installer: %1$s</string>
@@ -161,7 +160,7 @@
     <string name="pref_cat_files">Files</string>
 
     <string name="pref_user_isolation_title">Linux account behavior</string>
-    <string name="pref_user_isolation_summary">PRoot emulates Linux IDs; this does not securely isolate accounts from files owned by the app.</string>
+    <string name="pref_user_isolation_summary">PRoot emulates Linux IDs; this does not securely isolate accounts from files owned by the app</string>
     <string name="pref_cat_debian">Linux system</string>
     <string name="pref_proot_diagnostics_title">PRoot diagnostics</string>
     <string name="pref_proot_diagnostics_summary">Save PRoot debug output for new terminal sessions</string>
@@ -171,7 +170,7 @@
     <string name="pref_failsafe_title">Open failsafe session</string>
     <string name="pref_failsafe_summary">Open an Android shell in Miauterm private files directory</string>
     <string name="rootfs_failsafe_guide_title">Rootfs and symlink guide</string>
-    <string name="rootfs_failsafe_guide_summary">Inspect the private rootfs from failsafe and review Debian link mapping.</string>
+    <string name="rootfs_failsafe_guide_summary">Inspect the private rootfs from failsafe and review Debian link mapping</string>
     <string name="rootfs_failsafe_guide_message">Rootfs location:\n%1$s\n\nMiauterm checks and runs Debian ARM64. A different distribution is not supported; on startup the app may restore its bundled Debian system. Alternate Debian ARM64 rootfs files may work only when they contain the required Debian files and commands. Back up first. Failsafe has no archive importer. If an uncompressed rootfs `.tar` is already in private storage, extract it with `tar -xf /path/to/rootfs.tar -C %1$s`; its `etc`, `usr`, and other top-level folders must land directly in this directory, without an extra nested folder.\n\nFailsafe runs as Miauterm\'s Android app UID, not Android root. It can inspect and edit files inside this private app directory.\n\nDebian usr-merge mapping used by Miauterm:\n/bin -> usr/bin\n/sbin -> usr/sbin\n/lib -> usr/lib\n\nBefore a Debian session starts, Miauterm checks these links and merges matching directories. Conflicting files stop repair instead of being overwritten. In failsafe, inspect with:\ncd %1$s\nls -ld bin sbin lib usr/bin usr/sbin usr/lib\n\nFor an usr-merged Debian rootfs, create a link only when its left-hand path is missing and its usr/ target exists. From this directory, use `ln -s usr/bin bin`, `ln -s usr/sbin sbin`, and `ln -s usr/lib lib` as needed. Do not remove or replace existing directories to force a link.</string>
     <string name="pref_backup_debian_title">Back up Debian</string>
     <string name="pref_backup_debian_summary">Save Linux files, permissions and symbolic links to a ZIP file</string>
@@ -179,40 +178,40 @@
     <string name="pref_restore_debian_summary">Replace the current Debian system from a Miauterm backup</string>
     <string name="pref_reset_debian_title">Reset system</string>
     <string name="rootfs_reset_title">Reset %1$s</string>
-    <string name="pref_reset_debian_summary">Restore the bundled Debian system to its original state.</string>
+    <string name="pref_reset_debian_summary">Restore the bundled Debian system to its original state</string>
     <string name="pref_cat_terminal">Terminal</string>
     <string name="pref_extra_keys_title">Customize extra keys</string>
     <string name="pref_extra_keys_summary">Choose visible buttons. Edit custom layouts in the Debian terminal.</string>
     <string name="pref_reset_extra_keys_title" translatable="false">Reset extra keys</string>
-    <string name="pref_reset_extra_keys_summary" translatable="false">Restore the default two-row key layout.</string>
+    <string name="pref_reset_extra_keys_summary" translatable="false">Restore the default two-row key layout</string>
     <string name="pref_reset_custom_dns_title" translatable="false">Reset DNS</string>
-    <string name="pref_reset_custom_dns_summary" translatable="false">Use DNS servers provided by Android.</string>
+    <string name="pref_reset_custom_dns_summary" translatable="false">Use DNS servers provided by Android</string>
     <string name="pref_reset_custom_hostname_title" translatable="false">Reset hostname</string>
-    <string name="pref_reset_custom_hostname_summary" translatable="false">Return the Debian hostname to localhost.</string>
+    <string name="pref_reset_custom_hostname_summary" translatable="false">Return the Debian hostname to localhost</string>
     <string name="pref_about_title">About Miauterm</string>
     <string name="pref_about_summary" translatable="false">Project details, links and open-source notices</string>
     <string name="pref_check_updates_title" translatable="false">Check for updates</string>
-    <string name="pref_check_updates_summary" translatable="false">Check now, or let Miauterm check GitHub Releases daily and notify when a newer version is available.</string>
+    <string name="pref_check_updates_summary" translatable="false">Check now, or let Miauterm check GitHub Releases daily and notify when a newer version is available</string>
     <string name="pref_check_updates_checking" translatable="false">Checking GitHub Releases…</string>
-    <string name="pref_check_updates_current" translatable="false">Miauterm is up to date.</string>
+    <string name="pref_check_updates_current" translatable="false">Miauterm is up to date</string>
     <string name="pref_check_updates_available" translatable="false">Update %1$s is available. Open the Miauterm update notification to view its release.</string>
-    <string name="pref_check_updates_notifications_off" translatable="false">An update is available, but Miauterm notifications are disabled.</string>
+    <string name="pref_check_updates_notifications_off" translatable="false">An update is available, but Miauterm notifications are disabled</string>
     <string name="pref_check_updates_open_settings" translatable="false">Notification settings</string>
     <string name="pref_check_updates_failed" translatable="false">Could not check GitHub Releases: %1$s</string>
-    <string name="pref_check_updates_open_settings_failed" translatable="false">Could not open notification settings.</string>
+    <string name="pref_check_updates_open_settings_failed" translatable="false">Could not open notification settings</string>
     <string name="update_notification_text" translatable="false">Miauterm %1$s is available. Tap to view the release and download it in your browser.</string>
     <string name="github_updates_channel_name" translatable="false">GitHub updates</string>
-    <string name="github_updates_channel_description" translatable="false">Notifications when a newer Miauterm release is found.</string>
-    <string name="about_description" translatable="false">Debian 13 %1$s runs in an Android app sandbox through PRoot.</string>
+    <string name="github_updates_channel_description" translatable="false">Notifications when a newer Miauterm release is found</string>
+    <string name="about_description" translatable="false">Debian 13 %1$s runs in an Android app sandbox through PRoot</string>
     <string name="about_fork" translatable="false">Miauterm is an independent fork of Cortex Terminal. It replaces the upstream Ubuntu runtime with Debian and PRoot.</string>
-    <string name="about_codename" translatable="false">Release codename: Coral.</string>
+    <string name="about_codename" translatable="false">Release codename: Coral</string>
     <string name="about_repository_link" translatable="false">Miauterm on GitHub</string>
     <string name="about_releases_link" translatable="false">Releases and APK downloads</string>
     <string name="extra_keys_invalid">Key layout error: %1$s</string>
     <string name="extra_keys_saved">Extra keys saved</string>
     <string name="extra_keys_guest_config">Choose the buttons shown below the terminal. Edit custom layouts in Debian at ~/.config/miauterm/keys.</string>
-    <string name="extra_keys_select_one">Select at least one key.</string>
-    <string name="proot_log_empty">There are no PRoot diagnostics yet.</string>
+    <string name="extra_keys_select_one">Select at least one key</string>
+    <string name="proot_log_empty">There are no PRoot diagnostics yet</string>
     <string name="proot_log_cleared">PRoot log cleared</string>
     <string name="proot_log_clear_failed">Could not clear the PRoot log</string>
     <string name="close">Close</string>
@@ -226,29 +225,29 @@
     <string name="debian_operation_failed">Debian operation failed: %1$s</string>
     <string name="debian_operation_success">Operation finished</string>
     <string name="operation_failed_unknown">unknown error</string>
-    <string name="debian_reset_done">Debian reset.</string>
-    <string name="debian_backup_done">Debian backup saved.</string>
-    <string name="debian_restore_done">Debian backup restored.</string>
+    <string name="debian_reset_done">Debian reset</string>
+    <string name="debian_backup_done">Debian backup saved</string>
+    <string name="debian_restore_done">Debian backup restored</string>
     <string name="debian_backup_filename">miauterm-debian-backup.zip</string>
     <string name="about_open_source_notices" translatable="false">Open-source notices</string>
-    <string name="about_notices_unavailable" translatable="false">Could not load the bundled license notices.</string>
+    <string name="about_notices_unavailable" translatable="false">Could not load the bundled license notices</string>
     <string name="about_version" translatable="false">Version %1$s</string>
     <string name="files_title">Linux files</string>
     <string name="files_locations">Locations</string>
-    <string name="files_locations_summary">Debian root filesystem and shared Android folders.</string>
+    <string name="files_locations_summary">Debian root filesystem and shared Android folders</string>
     <string name="files_debian_location">Debian root filesystem · proot</string>
     <string name="files_android_location">Shared Android folders inside Debian</string>
     <string name="files_symlink">Symlink</string>
-    <string name="files_unavailable">Unable to open this folder.</string>
+    <string name="files_unavailable">Unable to open this folder</string>
     <string name="files_mode_summary">Permissions: %1$04o</string>
     <string name="files_folder_type">Folder</string>
     <string name="files_entry_details">%1$s · %2$s · %3$s</string>
     <string name="files_directory_summary">%1$d items</string>
-    <string name="files_empty">This folder is empty.</string>
-    <string name="files_list_error">Could not read this folder.</string>
+    <string name="files_empty">This folder is empty</string>
+    <string name="files_list_error">Could not read this folder</string>
     <string name="files_more_actions">Actions for %1$s</string>
-    <string name="files_preview_too_large">Preview supports files up to 256 KB.</string>
-    <string name="files_binary_preview">Binary file preview is unavailable.</string>
+    <string name="files_preview_too_large">Preview supports files up to 256 KB</string>
+    <string name="files_binary_preview">Binary file preview is unavailable</string>
     <string name="files_new_file">New file</string>
     <string name="files_new_folder">New folder</string>
     <string name="files_go_up">Go up</string>
@@ -261,20 +260,20 @@
     <string name="files_rename">Rename</string>
     <string name="files_delete">Delete</string>
     <string name="files_delete_confirm">Delete %1$s and its contents?</string>
-    <string name="files_read_only_folder">This folder is read-only.</string>
-    <string name="files_name_exists">Choose a different name; that path already exists.</string>
-    <string name="files_operation_failed">Could not complete the file operation.</string>
-    <string name="files_invalid_name">Enter a name without slashes or path traversal.</string>
-    <string name="files_edit_too_large">Text editor supports files up to 512 KB.</string>
-    <string name="files_binary_edit_unavailable">Binary files cannot be edited here.</string>
-    <string name="files_saved">File saved.</string>
+    <string name="files_read_only_folder">This folder is read-only</string>
+    <string name="files_name_exists">Choose a different name; that path already exists</string>
+    <string name="files_operation_failed">Could not complete the file operation</string>
+    <string name="files_invalid_name">Enter a name without slashes or path traversal</string>
+    <string name="files_edit_too_large">Text editor supports files up to 512 KB</string>
+    <string name="files_binary_edit_unavailable">Binary files cannot be edited here</string>
+    <string name="files_saved">File saved</string>
     <string name="files_path_copied">Copied Debian path: %1$s</string>
-    <string name="debian_storage_error">Not enough storage space to complete this operation.</string>
+    <string name="debian_storage_error">Not enough storage space to complete this operation</string>
 
     <string name="pref_cat_updates_support" translatable="false">Updates &amp; Support</string>
     <string name="pref_bug_report_title">Send a bug report</string>
 
-    <string name="bug_report_open_failed">Could not open GitHub Issues.</string>
+    <string name="bug_report_open_failed">Could not open GitHub Issues</string>
 
     <!-- Settings choices -->
     <string name="font_size_small">Small (10sp)</string>
@@ -299,7 +298,7 @@
     <string name="extra_keys_error">~/.config/miauterm/keys: %1$s. The default keys are shown.</string>
     <string name="pref_cat_sessions">Sessions</string>
     <string name="pref_restore_sessions_title">Restore sessions</string>
-    <string name="pref_restore_sessions_summary">Bring sessions back in their folders after Android stops Miauterm; the programs in them restart.</string>
+    <string name="pref_restore_sessions_summary">Bring sessions back in their folders after Android stops Miauterm; the programs in them restart</string>
     <string name="session_restored">restored: earlier programs have stopped</string>
     <string name="servers_channel_name">Local web servers</string>
     <string name="servers_channel_description">Web servers that programs in Miauterm start, to open them in the browser</string>
@@ -313,5 +312,5 @@
     <string name="pref_linux_user_title">Linux login user</string>
     <string name="pref_linux_user_summary">Leave blank to start as root. Enter the exact name of an existing account in /etc/passwd. Changes apply to new sessions.</string>
     <string name="linux_user_not_found">Linux account was not found. Create it first or leave blank to use root.</string>
-    <string name="pref_bug_report_summary">Open the Miauterm GitHub issue tracker to report a problem.</string>
+    <string name="pref_bug_report_summary">Open the Miauterm GitHub issue tracker to report a problem</string>
 </resources>

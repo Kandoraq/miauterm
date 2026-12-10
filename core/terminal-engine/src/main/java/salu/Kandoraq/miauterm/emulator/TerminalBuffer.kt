@@ -74,7 +74,6 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
         currentLink = null
         isCursorVisible = true
         isWrapPending = false
-        clearSearchHighlights()
         clearUrlHighlights()
     }
 
@@ -651,14 +650,6 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
         }
     }
 
-    data class SearchHit(val row: Int, val startCol: Int, val endCol: Int)
-
-    fun clearSearchHighlights() {
-        for (r in history) r.clearSearchFlags()
-        for (r in screen) r.clearSearchFlags()
-        alternateScreen?.forEach { it.clearSearchFlags() }
-    }
-
     fun clearUrlHighlights() {
         for (r in history) r.clearUrlFlags()
         for (r in screen) r.clearUrlFlags()
@@ -731,25 +722,6 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
             }
         }
         return null
-    }
-
-    fun markSearchHits(hits: List<SearchHit>, currentIndex: Int) {
-        clearSearchHighlights()
-        var lastRowIndex = Int.MIN_VALUE
-        var cachedRow: TerminalRow? = null
-        for ((idx, hit) in hits.withIndex()) {
-            if (hit.row != lastRowIndex) {
-                cachedRow = rowForIndex(hit.row)
-                lastRowIndex = hit.row
-            }
-            val row = cachedRow ?: continue
-            for (c in hit.startCol..hit.endCol) {
-                if (c in 0 until row.cols) {
-                    row.isSearchMatch[c] = true
-                    if (idx == currentIndex) row.isSearchCurrent[c] = true
-                }
-            }
-        }
     }
 
     fun transcript(maxLines: Int): String {

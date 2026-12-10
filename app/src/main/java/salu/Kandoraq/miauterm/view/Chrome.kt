@@ -9,6 +9,11 @@ import kotlin.math.roundToInt
 
 object Chrome {
 
+    // Flat square chrome everywhere; the selection popup is the one rounded
+    // surface (8dp outside, 4dp inside after its 4dp padding).
+    const val RADIUS_POPUP_DP = 8f
+    const val RADIUS_POPUP_INNER_DP = 4f
+
     class Palette(
 
         val bg: Int,
@@ -105,12 +110,14 @@ object Chrome {
             if (strokePx > 0) setStroke(strokePx, strokeColor)
         }
 
-    fun pressable(normal: Drawable, pressed: Drawable): StateListDrawable =
+    fun pressable(normal: Drawable, pressed: Drawable, focused: Drawable = pressed): StateListDrawable =
         StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed, android.R.attr.state_focused), pressed)
+            addState(intArrayOf(android.R.attr.state_focused), focused)
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
             addState(intArrayOf(), normal)
         }
 
-    fun flatPressable(normalColor: Int, pressedColor: Int): StateListDrawable =
-        pressable(ColorDrawable(normalColor), ColorDrawable(pressedColor))
+    fun flatPressable(normalColor: Int, pressedColor: Int, focusedColor: Int = pressedColor): StateListDrawable =
+        pressable(ColorDrawable(normalColor), ColorDrawable(pressedColor), ColorDrawable(focusedColor))
 }

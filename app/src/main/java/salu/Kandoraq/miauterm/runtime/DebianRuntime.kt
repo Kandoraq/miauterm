@@ -531,7 +531,7 @@ object DebianRuntime {
         readerThread.start()
         val finished = process.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         if (!finished) {
-            runCatching { process.toHandle().descendants().forEach { it.destroyForcibly() } }
+            killProcessTree(process.pid())
             runCatching { process.destroyForcibly() }
             runCatching { process.inputStream.close() }
             readerThread.join(2_000)
@@ -544,6 +544,36 @@ object DebianRuntime {
         }
         val text = synchronized(output) { output.toString().trim() }
         return text to process.exitValue()
+    }
+
+
+    private fun killProcessTree(rootPid: Int) {
+        try {
+            val childrenByParent = HashMap<Int, MutableList<Int>>()
+            File("/proc").listFiles()?.forEach { entry ->
+                val pid = entry.name.toIntOrNull() ?: return@forEach
+                val stat = runCatching { File(entry, "stat").readText() }.getOrNull() ?: return@forEach
+                val closeParen = stat.lastIndexOf(')')
+                if (closeParen < 0) return@forEach
+                val fields = stat.substring(closeParen + 1).trim().split(Regex("\\s+"))
+                val ppid = fields.getOrNull(1)?.toIntOrNull() ?: return@forEach
+                childrenByParent.getOrPut(ppid) { ArrayList() }.add(pid)
+            }
+            val descendants = ArrayList<Int>()
+            val queue = ArrayDeque<Int>()
+            queue.add(rootPid)
+            while (queue.isNotEmpty()) {
+                val parent = queue.removeFirst()
+                childrenByParent[parent]?.forEach { child ->
+                    descendants.add(child)
+                    queue.add(child)
+                }
+            }
+            descendants.asReversed().forEach { pid ->
+                runCatching { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun nativeLibraryFile(context: Context, name: String): File {

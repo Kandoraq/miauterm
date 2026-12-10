@@ -8,25 +8,6 @@ object TerminalSearch {
 
     data class UrlHit(val row: Int, val startCol: Int, val endCol: Int, val url: String, val rowRef: TerminalRow? = null)
 
-    fun findAll(buffer: TerminalBuffer, query: String, ignoreCase: Boolean = true): List<TerminalBuffer.SearchHit> {
-        val out = ArrayList<TerminalBuffer.SearchHit>()
-        if (query.isEmpty()) return out
-        for ((rowIdx, row) in buffer.allRowsWithIndex()) {
-            val text = row.getText()
-            if (text.isEmpty()) continue
-            val columns = row.textColumns()
-            var from = 0
-            while (true) {
-                val found = text.indexOf(query, from, ignoreCase)
-                if (found < 0) break
-                out.add(TerminalBuffer.SearchHit(rowIdx, columnOf(columns, found), endColumnOf(row, columns, found + query.length - 1)))
-                from = found + maxOf(1, query.length)
-                if (out.size >= 2000) return out
-            }
-        }
-        return out
-    }
-
     fun findUrls(buffer: TerminalBuffer, maxRows: Int = 300): List<UrlHit> {
         val out = ArrayList<UrlHit>()
 

@@ -78,7 +78,7 @@ class SessionTabsView @JvmOverloads constructor(
         val p = Chrome.palette
         val scrollX = scroll.scrollX
         setBackgroundColor(p.bar)
-        newButton.background = null
+        newButton.background = Chrome.flatPressable(p.bar, p.raisedHigh)
         newButton.imageTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
             intArrayOf(p.accent, p.textDim)
@@ -90,7 +90,11 @@ class SessionTabsView @JvmOverloads constructor(
     private fun scrollToActive() {
         strip.post {
             val v = strip.getChildAt(active) ?: return@post
-            scroll.smoothScrollTo(maxOf(0, v.left - dp(28)), 0)
+            val target = maxOf(0, v.left - dp(28))
+            val animatorScale = android.provider.Settings.Global.getFloat(
+                context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+            )
+            if (animatorScale == 0f) scroll.scrollTo(target, 0) else scroll.smoothScrollTo(target, 0)
         }
     }
 
@@ -122,6 +126,7 @@ class SessionTabsView @JvmOverloads constructor(
             isClickable = true
             isFocusable = true
             contentDescription = tab.title
+            if (isActive) stateDescription = context.getString(R.string.session_selected)
             setOnClickListener {
                 if (index != active) it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onSelect?.invoke(index)
@@ -139,7 +144,8 @@ class SessionTabsView @JvmOverloads constructor(
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 contentDescription = context.getString(R.string.close_session)
-                background = null
+                background = Chrome.flatPressable(0, p.raisedHigh)
+                isFocusable = true
                 imageTintList = ColorStateList(
                     arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
                     intArrayOf(p.danger, p.textFaint)
@@ -149,6 +155,7 @@ class SessionTabsView @JvmOverloads constructor(
                     onClose?.invoke(index)
                 }
             }
+            // 2dp nudge: title stays optically centered against the close target
             row.addView(close, LayoutParams(dp(40), dp(40)).apply { marginStart = dp(2) })
         }
         row.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(40)).apply {

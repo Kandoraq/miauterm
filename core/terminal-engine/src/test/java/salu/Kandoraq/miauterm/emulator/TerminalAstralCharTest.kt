@@ -117,13 +117,10 @@ class TerminalAstralCharTest {
     }
 
     @Test
-    fun searchFindsTextAroundThemAtTheirColumns() {
+    fun textAroundThemKeepsColumns() {
         val e = TerminalEmulator(rows = 3, cols = 20)
         e.feed("x${sextant}y needle")
-        val hits = TerminalSearch.findAll(e.buffer, "needle")
-        assertEquals(1, hits.size)
-        assertEquals("one cell for the sextant: n is in the column 4", 4, hits[0].startCol)
-        assertEquals(9, hits[0].endCol)
+        assertEquals("one cell for the sextant: n is in the column 4", "needle", e.buffer.getSelectedText(0, 4, 0, 9))
     }
 
     @Test

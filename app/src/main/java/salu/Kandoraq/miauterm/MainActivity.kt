@@ -398,7 +398,14 @@ class MainActivity : AppCompatActivity() {
                             val detail = DebianRuntime.lastInstallError
                             val message = if (detail.isNullOrBlank()) activity.getString(R.string.debian_install_failed)
                             else activity.getString(R.string.debian_install_failed_details, detail)
-                            android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show()
+                            AlertDialog.Builder(activity)
+                                .setTitle(R.string.debian_reinstall_confirm_title)
+                                .setMessage(message)
+                                .setPositiveButton(R.string.debian_install_retry) { _, _ ->
+                                    activity.startAfterPreferences()
+                                }
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show()
                         }
                     }
                     if (success) {
@@ -572,7 +579,6 @@ class MainActivity : AppCompatActivity() {
                 }.onFailure { android.util.Log.e("MainActivity", "Could not apply extra-key configuration", it) }.getOrNull()
                     ?: return@execute
                 val rows = result.rows
-                    .map { row -> row.filterNot { it is ExtraKeysLayout.SpecialKey && it.special == ExtraKeysLayout.Special.FIND } }
                     .filter { it.isNotEmpty() }
                     .ifEmpty { ExtraKeysLayout.DEFAULT_ROWS }
                 activityRef.get()?.runOnUiThread {
@@ -669,8 +675,8 @@ class MainActivity : AppCompatActivity() {
             arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
             intArrayOf(p.accent, p.textDim)
         )
-        btnDrawerSettings.background = null
-        btnDrawerFiles.background = null
+        btnDrawerSettings.background = Chrome.flatPressable(p.bar, p.raisedHigh)
+        btnDrawerFiles.background = Chrome.flatPressable(p.bar, p.raisedHigh)
         btnDrawerSettings.stateListAnimator = null
         btnDrawerFiles.stateListAnimator = null
         btnDrawerSettings.imageTintList = iconTint
@@ -695,6 +701,7 @@ class MainActivity : AppCompatActivity() {
         binding.drawerNewSessionIcon.isEnabled = enabled
         btnDrawerNewSession.background = StateListDrawable().apply {
             addState(intArrayOf(-android.R.attr.state_enabled), ColorDrawable(p.raised))
+            addState(intArrayOf(android.R.attr.state_focused), ColorDrawable(p.raisedHigh))
             addState(
                 intArrayOf(android.R.attr.state_pressed),
                 ColorDrawable(Chrome.mix(p.accentStrong, p.fg, 0.18f))
@@ -764,7 +771,7 @@ class MainActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextColor(p.text)
             setHintTextColor(p.textFaint)
-            setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             background = Chrome.flatPressable(p.raised, p.raisedHigh)
         }
         val failsafe = android.widget.CheckBox(this).apply {
@@ -774,7 +781,7 @@ class MainActivity : AppCompatActivity() {
         }
         val content = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding((22 * density).toInt(), (8 * density).toInt(), (22 * density).toInt(), 0)
+            setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), 0)
             addView(nameInput, android.widget.LinearLayout.LayoutParams(-1, -2))
             addView(failsafe, android.widget.LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = (8 * density).toInt()
@@ -813,7 +820,7 @@ class MainActivity : AppCompatActivity() {
             hint = getString(R.string.new_session_name_hint)
             setTextColor(p.text)
             setHintTextColor(p.textFaint)
-            setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             background = Chrome.flatPressable(p.raised, p.raisedHigh)
         }
         val dialog = AlertDialog.Builder(this)

@@ -4,12 +4,12 @@ object ExtraKeysLayout {
     const val MAX_ROWS = 4
     const val MAX_KEYS = 48
 
-    enum class Special(val label: String) {
-        ESC("ESC"), TAB("⇆"), CTRL("CTRL"), ALT("ALT"), SHIFT("SHIFT"),
-        UP("↑"), DOWN("↓"), LEFT("←"), RIGHT("→"),
+    enum class Special(val label: String, val spoken: String = label) {
+        ESC("ESC"), TAB("⇆", "Tab"), CTRL("CTRL"), ALT("ALT"), SHIFT("SHIFT"),
+        UP("↑", "Arrow up"), DOWN("↓", "Arrow down"), LEFT("←", "Arrow left"), RIGHT("→", "Arrow right"),
         HOME("HOME"), END("END"), PGUP("PGUP"), PGDN("PGDN"),
-        INS("INS"), DEL("DEL"), BKSP("⌫"), ENTER("↵"), SPACE("␣"),
-        MENU("MENU"), FIND("FIND"), PASTE("PASTE"), KEYBOARD("KBD"),
+        INS("INS"), DEL("DEL"), BKSP("⌫", "Backspace"), ENTER("↵", "Enter"), SPACE("␣", "Space"),
+        MENU("MENU"), PASTE("PASTE"), KEYBOARD("KBD"),
         F1("F1"), F2("F2"), F3("F3"), F4("F4"), F5("F5"), F6("F6"),
         F7("F7"), F8("F8"), F9("F9"), F10("F10"), F11("F11"), F12("F12");
 

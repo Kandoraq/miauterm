@@ -101,9 +101,7 @@ class ExtraKeysView @JvmOverloads constructor(
         shiftButton = null
         latchedKey = null
         for (row in rows) {
-            val visibleKeys = row.filterNot {
-                it is ExtraKeysLayout.SpecialKey && it.special == ExtraKeysLayout.Special.FIND
-            }
+            val visibleKeys = row
             if (visibleKeys.isNotEmpty()) {
                 addView(createRow(visibleKeys.map { key ->
                     KeyButton(key.label, keyRepeats(key), actionFor(key), modifierOf(key), specialOf(key))
@@ -238,7 +236,6 @@ class ExtraKeysView @JvmOverloads constructor(
                 ExtraKeysLayout.Special.ALT -> { { toggleAlt() } }
                 ExtraKeysLayout.Special.SHIFT -> { { toggleShift() } }
                 ExtraKeysLayout.Special.MENU -> { { onMenuClick?.invoke() } }
-                ExtraKeysLayout.Special.FIND -> { {} }
                 ExtraKeysLayout.Special.PASTE -> { { terminalView?.pasteFromClipboard() } }
                 ExtraKeysLayout.Special.KEYBOARD -> { { terminalView?.toggleKeyboard() } }
                 ExtraKeysLayout.Special.SPACE -> { { terminalView?.sendChar(' ') } }
@@ -327,10 +324,11 @@ class ExtraKeysView @JvmOverloads constructor(
             val action = key.action
             val btn = Button(context).apply {
                 text = label
-                textSize = when { label.length > 5 -> 10f; label.length > 3 -> 11f; else -> 13f }
+                contentDescription = key.special?.spoken ?: label
+                textSize = 12f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
                 styleKey(this, false)
                 isAllCaps = false
                 gravity = Gravity.CENTER
@@ -348,7 +346,7 @@ class ExtraKeysView @JvmOverloads constructor(
                 val latchSpecial = key.special?.takeIf { special ->
                     special != ExtraKeysLayout.Special.CTRL && special != ExtraKeysLayout.Special.ALT &&
                         special != ExtraKeysLayout.Special.SHIFT &&
-                        special != ExtraKeysLayout.Special.MENU && special != ExtraKeysLayout.Special.FIND &&
+                        special != ExtraKeysLayout.Special.MENU &&
                         special != ExtraKeysLayout.Special.PASTE && special != ExtraKeysLayout.Special.KEYBOARD &&
                         special != ExtraKeysLayout.Special.SPACE && !special.repeats
                 }
@@ -371,6 +369,13 @@ class ExtraKeysView @JvmOverloads constructor(
                                 dispatchKeySequence(keyCodeOf(latchSpecial))
                             }
                         }
+                    }
+                }
+                if (latchSpecial != null) {
+                    val keyCode = keyCodeOf(latchSpecial)
+                    setOnLongClickListener {
+                        latchKey(this, keyCode)
+                        true
                     }
                 }
                 if (latchSpecial == null) {
@@ -536,6 +541,8 @@ class ExtraKeysView @JvmOverloads constructor(
     }
 
     private fun styleKey(btn: Button, on: Boolean) {
+        btn.isSelected = on
+        btn.stateDescription = if (on) "On" else "Off"
         val p = Chrome.palette
         btn.background = Chrome.flatPressable(
             if (on) p.accentStrong else p.raised,

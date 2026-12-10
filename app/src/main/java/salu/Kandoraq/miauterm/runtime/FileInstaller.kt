@@ -116,7 +116,7 @@ internal class FileLocks private constructor(
  * against a second process.
  */
 internal object RootfsAccess {
-    private val monitor = Any()
+    private val monitor = java.lang.Object()
     private var readers = 0
     private var writerActive = false
     private var writersWaiting = 0
