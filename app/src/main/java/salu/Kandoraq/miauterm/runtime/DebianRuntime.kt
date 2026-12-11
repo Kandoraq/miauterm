@@ -993,7 +993,7 @@ object DebianRuntime {
                 if (!RootfsAccess.acquireShared(30_000)) {
                     throw IllegalStateException("Debian rootfs is busy")
                 }
-                val dnsServers: List<String>
+                val dnsServers: List<InetAddress>
                 val customDns: List<String>
                 try {
                     dnsServers = networkDnsServers(context)
