@@ -67,6 +67,16 @@ class DebianRuntimeDnsTest {
     }
 
     @Test
+    fun procStatParserHandlesClosingParenthesesInsideCommandNames() {
+        val fields = MutableList(20) { "0" }
+        fields[0] = "S"
+        fields[1] = "77"
+        fields[19] = "123456"
+
+        assertEquals(77 to "123456", DebianRuntime.parseProcStat("123 (worker ) with parens) ${fields.joinToString(" ")}"))
+    }
+
+    @Test
     fun repositoryHostCollectionSkipsSymlinksAndCapsDiscoveredHosts() {
         val root = temporaryFolder.newFolder("debian")
         val apt = File(root, "etc/apt").apply { mkdirs() }

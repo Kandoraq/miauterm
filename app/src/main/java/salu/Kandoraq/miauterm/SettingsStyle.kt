@@ -65,8 +65,8 @@ internal class SettingsStyle(private val fragment: PreferenceFragmentCompat) {
         summary?.textSize = 12f
         icon?.imageTintList = ColorStateList.valueOf(p.textFaint)
         icon?.layoutParams?.let { params ->
-            params.width = (24 * density).toInt()
-            params.height = (24 * density).toInt()
+            params.width = (20 * density).toInt()
+            params.height = (20 * density).toInt()
             icon.layoutParams = params
         }
         if (switch != null) {

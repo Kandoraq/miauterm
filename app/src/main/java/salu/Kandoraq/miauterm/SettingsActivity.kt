@@ -311,7 +311,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         content.addView(android.widget.TextView(this).apply {
             text = getString(R.string.extra_keys_guest_config)
-            textSize = 13f
+            textSize = 14f
             setTextColor(salu.Kandoraq.miauterm.view.Chrome.palette.textDim)
             setPadding(0, 0, 0, (12 * density).toInt())
         })

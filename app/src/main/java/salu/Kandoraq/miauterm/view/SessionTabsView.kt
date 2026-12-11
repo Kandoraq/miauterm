@@ -54,7 +54,7 @@ class SessionTabsView @JvmOverloads constructor(
         newButton.isClickable = true
         newButton.background = Chrome.flatPressable(Chrome.palette.bar, Chrome.palette.raisedHigh)
         newButton.scaleType = ImageView.ScaleType.FIT_CENTER
-        newButton.setPadding(dp(12), dp(12), dp(12), dp(12))
+        newButton.setPadding(dp(10), dp(10), dp(10), dp(10))
         newButton.contentDescription = context.getString(R.string.drawer_new_session)
         newButton.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

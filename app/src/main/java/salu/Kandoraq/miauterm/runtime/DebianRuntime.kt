@@ -544,17 +544,31 @@ object DebianRuntime {
             }
         }, "Miauterm-ProotProbe").apply { isDaemon = true }
         readerThread.start()
+        val rootPid = runCatching { process.pid().toInt() }.getOrDefault(-1)
+        val tracking = java.util.concurrent.atomic.AtomicBoolean(rootPid > 0)
+        val descendants = ConcurrentHashMap<Int, String>()
+        val descendantTracker = if (rootPid > 0) Thread({
+            while (tracking.get() && process.isAlive) {
+                processDescendants(rootPid).forEach { (pid, startTime) -> descendants[pid] = startTime }
+                try {
+                    Thread.sleep(100)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+        }, "Miauterm-ProbeChildren").apply { isDaemon = true; start() } else null
         val finished = process.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        tracking.set(false)
+        descendantTracker?.join(500)
         if (!finished) {
-            val rootPid = runCatching {
-                (process.javaClass.getDeclaredField("pid").apply { isAccessible = true }.get(process) as Number).toInt()
-            }.getOrDefault(-1)
             if (rootPid > 0) killProcessTree(rootPid)
             ignoreFailure { process.destroyForcibly() }
             ignoreFailure { process.inputStream.close() }
             readerThread.join(2_000)
             throw IllegalStateException("Linux command timed out after ${timeoutMs / 1000} seconds")
         }
+        killTrackedDescendants(descendants)
         readerThread.join(2_000)
         if (readerThread.isAlive) {
             ignoreFailure { process.inputStream.close() }
@@ -564,6 +578,62 @@ object DebianRuntime {
         return text to process.exitValue()
     }
 
+
+    internal fun parseProcStat(stat: String): Pair<Int, String>? {
+        val closeParen = stat.lastIndexOf(')')
+        if (closeParen < 0) return null
+        val fields = stat.substring(closeParen + 1).trim().split(Regex("\\s+"))
+        val parentPid = fields.getOrNull(1)?.toIntOrNull() ?: return null
+        val startTime = fields.getOrNull(19) ?: return null
+        return parentPid to startTime
+    }
+
+    private fun processStartTime(pid: Int): String? = runCatching {
+        parseProcStat(File("/proc/$pid/stat").readText())?.second
+    }.getOrNull()
+
+    private fun processDescendants(rootPid: Int): Map<Int, String> {
+        val parentByPid = HashMap<Int, Int>()
+        val startTimeByPid = HashMap<Int, String>()
+        File("/proc").listFiles()?.forEach { entry ->
+            val pid = entry.name.toIntOrNull() ?: return@forEach
+            val parsed = runCatching { parseProcStat(File(entry, "stat").readText()) }.getOrNull() ?: return@forEach
+            parentByPid[pid] = parsed.first
+            startTimeByPid[pid] = parsed.second
+        }
+        val descendants = LinkedHashMap<Int, String>()
+        val pending = ArrayDeque<Int>()
+        pending.add(rootPid)
+        while (pending.isNotEmpty()) {
+            val parent = pending.removeFirst()
+            parentByPid.forEach { (pid, ppid) ->
+                if (ppid == parent && pid != rootPid && pid !in descendants) {
+                    startTimeByPid[pid]?.let { descendants[pid] = it }
+                    pending.add(pid)
+                }
+            }
+        }
+        return descendants
+    }
+
+    private fun killTrackedDescendants(descendants: Map<Int, String>) {
+        val live = descendants.keys.filter { pid ->
+            processStartTime(pid) == descendants[pid]
+        }
+        live.forEach { pid -> ignoreFailure { android.system.Os.kill(pid, android.system.OsConstants.SIGTERM) } }
+        if (live.isNotEmpty()) {
+            try {
+                Thread.sleep(100)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        live.forEach { pid ->
+            if (processStartTime(pid) == descendants[pid]) {
+                ignoreFailure { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
+            }
+        }
+    }
 
     private fun killProcessTree(rootPid: Int) {
         try {

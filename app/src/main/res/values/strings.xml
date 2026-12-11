@@ -69,8 +69,6 @@
     <string name="exit_confirm_title">Exit session</string>
     <string name="exit_confirm_message">Do you want to close this terminal session?</string>
 
-    <!-- Search bar -->
-
     <!-- First start -->
     <string name="bootstrap_title">Preparing Debian</string>
     <string name="bootstrap_progress">Extracting the root filesystem</string>
