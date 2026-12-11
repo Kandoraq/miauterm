@@ -60,6 +60,32 @@ class DebianRuntimeRootfsTest {
     }
 
     @Test
+    fun legacyConfigMigrationSkipsSymlinkSourcesAndDestinations() {
+        val root = createValidRootfs()
+        val outside = kotlin.io.path.createTempFile("miauterm-outside", ".txt").toFile().apply { writeText("private") }
+        try {
+            val legacy = File(root, "root/.cortex").apply { mkdirs() }
+            val config = File(root, "root/.config/miauterm").apply { mkdirs() }
+            java.nio.file.Files.createSymbolicLink(File(legacy, "keys").toPath(), outside.toPath())
+            File(legacy, "keys.example").writeText("[\"ESC\"]")
+            val destinationOutside = kotlin.io.path.createTempFile("miauterm-destination", ".txt").toFile().apply { writeText("keep") }
+            java.nio.file.Files.createSymbolicLink(File(config, "font.ttf").toPath(), destinationOutside.toPath())
+            File(legacy, "font.ttf").writeText("not a font")
+
+            DebianRuntime.migrateLegacyConfigFiles(root, legacy, config)
+
+            assertFalse(File(config, "keys").exists() || ElfLinkerPatcher.isSymlink(File(config, "keys")))
+            assertTrue(File(config, "keys.example").readText().contains("ESC"))
+            assertTrue(ElfLinkerPatcher.isSymlink(File(config, "font.ttf")))
+            assertTrue(outside.readText() == "private")
+            assertTrue(destinationOutside.readText() == "keep")
+        } finally {
+            root.deleteRecursively()
+            outside.delete()
+        }
+    }
+
+    @Test
     fun forcedResetDoesNotReuseAHealthyMatchingRootfs() {
         assertFalse(DebianRuntime.shouldReuseRootfs(force = true, rootfsWorks = true, versionMatches = true))
     }

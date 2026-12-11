@@ -55,6 +55,7 @@ object DebianRuntime {
     private const val MAX_SOURCE_FILES = 128
     private const val MAX_SOURCE_BYTES = 1024 * 1024
     private const val MAX_SOURCE_TOTAL_BYTES = 4 * 1024 * 1024
+    private const val MAX_LEGACY_CONFIG_FILE_BYTES = 16 * 1024 * 1024
     private const val HOST_REFRESH_DEADLINE_MS = 60_000L
     private val pendingHostRefreshes = ConcurrentHashMap.newKeySet<String>()
     private const val VERSION = 19
@@ -291,14 +292,7 @@ object DebianRuntime {
             val configDir = File(rootHome, ".config/miauterm")
             ElfLinkerPatcher.requireContained(root, configDir)
             check(!ElfLinkerPatcher.isSymlink(configDir)) { "Debian Miauterm configuration must not be a symlink" }
-            val known = legacyConfig.listFiles().orEmpty()
-            configDir.mkdirs()
-            known.filter { it.isFile && it.name in setOf("keys", "keys.example", "font.ttf") }.forEach { old ->
-                ElfLinkerPatcher.requireContained(root, old)
-                val target = File(configDir, old.name)
-                ElfLinkerPatcher.requireContained(root, target)
-                if (!target.exists()) old.copyTo(target)
-            }
+            migrateLegacyConfigFiles(root, legacyConfig, configDir)
             SafeDelete.deleteRecursively(legacyConfig)
         }
         removeUnusedAndroidPlaceholders(rootHome)
@@ -424,6 +418,50 @@ object DebianRuntime {
             if (!androidDirectory.delete()) {
                 Log.w(TAG, "Could not remove the unused Android storage directory at ${androidDirectory.path}")
             }
+        }
+    }
+
+    internal fun migrateLegacyConfigFiles(root: File, legacyConfig: File, configDir: File) {
+        if (!legacyConfig.isDirectory || ElfLinkerPatcher.isSymlink(legacyConfig)) return
+        ElfLinkerPatcher.requireContained(root, legacyConfig)
+        ElfLinkerPatcher.requireContained(root, configDir)
+        check(!ElfLinkerPatcher.isSymlink(configDir)) { "Debian Miauterm configuration must not be a symlink" }
+        check(configDir.isDirectory || configDir.mkdirs()) { "Could not create Debian Miauterm configuration" }
+        legacyConfig.listFiles().orEmpty()
+            .filter { it.name in setOf("keys", "keys.example", "font.ttf") }
+            .forEach { source ->
+                val target = File(configDir, source.name)
+                if (ElfLinkerPatcher.isSymlink(source) || target.exists() || ElfLinkerPatcher.isSymlink(target)) return@forEach
+                val contents = runCatching { readRegularFileNoFollow(source) }
+                    .onFailure { Log.w(TAG, "Skipping unsafe legacy configuration file ${source.name}", it) }
+                    .getOrNull() ?: return@forEach
+                ElfLinkerPatcher.requireContained(root, source)
+                ElfLinkerPatcher.requireContained(root, target)
+                FileInstaller.install(target, contents, 384)
+            }
+    }
+
+    private fun readRegularFileNoFollow(file: File): ByteArray {
+        val descriptor = android.system.Os.open(
+            file.absolutePath,
+            android.system.OsConstants.O_RDONLY or android.system.OsConstants.O_NOFOLLOW,
+            0
+        )
+        return try {
+            val stat = android.system.Os.fstat(descriptor)
+            check(android.system.OsConstants.S_ISREG(stat.st_mode)) { "Legacy configuration is not a regular file" }
+            check(stat.st_size in 0..MAX_LEGACY_CONFIG_FILE_BYTES.toLong()) { "Legacy configuration is too large" }
+            val output = java.io.ByteArrayOutputStream(stat.st_size.toInt())
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = android.system.Os.read(descriptor, buffer, 0, buffer.size)
+                if (count <= 0) break
+                check(output.size() + count <= MAX_LEGACY_CONFIG_FILE_BYTES) { "Legacy configuration is too large" }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        } finally {
+            android.system.Os.close(descriptor)
         }
     }
 
