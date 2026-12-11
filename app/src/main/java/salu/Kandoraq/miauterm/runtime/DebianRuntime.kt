@@ -879,7 +879,7 @@ object DebianRuntime {
         if (ApiServer.connectionFile(context).isFile) {
             val connection = ApiServer.connectionDirectory(context)
             val target = File(rootfs, "run/miauterm-cmd")
-            ElfLinkerPatcher.requireContained(rootfs, target.parentFile)
+            ElfLinkerPatcher.requireContained(rootfs, File(rootfs, "run"))
             ElfLinkerPatcher.requireContained(rootfs, target)
             check(!ElfLinkerPatcher.isSymlink(target)) {
                 "Debian /run/miauterm-cmd must not be a symlink"

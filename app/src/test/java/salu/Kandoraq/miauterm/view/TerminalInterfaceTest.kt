@@ -70,7 +70,7 @@ class TerminalInterfaceTest {
         assertEquals(listOf("root@localhost ~#"), texts(tabRows(tabs).getChildAt(0)))
         assertEquals(listOf("mia@localhost ~$"), texts(tabRows(tabs).getChildAt(1)))
         assertEquals("root@localhost ~#", tabRows(tabs).getChildAt(0).contentDescription)
-        assertEquals("mia@localhost ~$", tabRows(tabs).getChildAt(1).contentDescription)
+        assertEquals("mia@localhost ~$, selected", tabRows(tabs).getChildAt(1).contentDescription)
         assertEquals(0, closeButtons(tabRows(tabs).getChildAt(0) as ViewGroup).size)
         assertEquals(1, closeButtons(tabRows(tabs).getChildAt(1) as ViewGroup).size)
     }

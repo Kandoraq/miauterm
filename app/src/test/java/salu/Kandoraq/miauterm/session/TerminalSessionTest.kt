@@ -6,6 +6,8 @@ import org.junit.Test
 import java.lang.reflect.Modifier
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.RejectedExecutionException
 
 class TerminalSessionTest {
@@ -26,7 +28,17 @@ class TerminalSessionTest {
                 Thread(r, "Test-PtyWriter").apply { isDaemon = true }
             }
         )
+        setField(session, "destroyed", AtomicBoolean(false))
+        setField(session, "startLatch", CountDownLatch(1))
+        setField(session, "sharedAccessHeld", AtomicBoolean(false))
         return session
+    }
+
+    private fun setField(session: TerminalSession, name: String, value: Any) {
+        TerminalSession::class.java.getDeclaredField(name).apply {
+            isAccessible = true
+            set(session, value)
+        }
     }
 
     @Test
