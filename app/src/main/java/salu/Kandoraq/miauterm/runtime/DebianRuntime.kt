@@ -550,7 +550,9 @@ object DebianRuntime {
             }
         }, "Miauterm-ProotProbe").apply { isDaemon = true }
         readerThread.start()
-        val rootPid = runCatching { process.pid().toInt() }.getOrDefault(-1)
+        val rootPid = runCatching {
+            (process.javaClass.getDeclaredField("pid").apply { isAccessible = true }.get(process) as Number).toInt()
+        }.getOrDefault(-1)
         val tracking = java.util.concurrent.atomic.AtomicBoolean(rootPid > 0)
         val descendants = ConcurrentHashMap<Int, String>()
         val descendantTracker = if (rootPid > 0) Thread({
