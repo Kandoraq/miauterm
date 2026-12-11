@@ -77,19 +77,21 @@ class TerminalSession(
 
     var numberProvider: (() -> Int)? = null
 
+    @Volatile
     var startDirectory: String? = null
 
     @Volatile
     private var guestWorkingDirectory: String? = null
     var onWorkingDirectoryChanged: (() -> Unit)? = null
 
+    @Volatile
     var restoredOutput: String? = null
 
     fun currentDirectory(): String? {
         guestWorkingDirectory?.takeIf { path ->
             path.startsWith("/") && path.split('/').none { it == ".." }
         }?.let { return it }
-        val pid = ptyProcess?.pid ?: return null
+        val pid = ptyProcess?.pid ?: return startDirectory
         if (!isRunning) return startDirectory
         val linked = try {
             android.system.Os.readlink("/proc/$pid/cwd").takeIf { it.startsWith("/") }
@@ -135,8 +137,11 @@ class TerminalSession(
         return requested.takeIf(::valid) ?: fallback.takeIf(::valid) ?: "/"
     }
 
-    fun transcript(): String = emulator.lock.withLock {
-        SessionStore.trimOutput(emulator.buffer.transcript(SessionStore.MAX_LINES))
+    fun transcript(): String {
+        restoredOutput?.let { return SessionStore.trimOutput(it) }
+        return emulator.lock.withLock {
+            SessionStore.trimOutput(emulator.buffer.transcript(SessionStore.MAX_LINES))
+        }
     }
 
     fun start() {
