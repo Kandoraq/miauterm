@@ -27,6 +27,17 @@ class TerminalReflowTest {
     }
 
     @Test
+    fun combiningInputIsBoundedAndTextColumnsHandlesTheFollowingCell() {
+        val row = TerminalRow(2)
+        row.setChar(0, 'e', TerminalColor.DEFAULT_FG, TerminalColor.DEFAULT_BG)
+        repeat(40) { row.appendCombining(0, 0x0301) }
+        row.setChar(1, 'x', TerminalColor.DEFAULT_FG, TerminalColor.DEFAULT_BG)
+
+        assertTrue(row.combiningAt(0).orEmpty().codePointCount(0, row.combiningAt(0).orEmpty().length) <= 32)
+        assertEquals(2, row.textColumns()!!.size)
+    }
+
+    @Test
     fun wideningJoinsAWrappedLine() {
         val e = TerminalEmulator(rows = 4, cols = 10)
         e.feed("abcdefghijKLMNO")
