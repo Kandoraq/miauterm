@@ -65,10 +65,10 @@ Package compatibility depends on the program's kernel requirements, architecture
 - Bundled Debian 13 root filesystem for the device architecture, with first-run extraction progress.
 - Up to eight named terminal sessions, a failsafe shell, and Debian reset, backup, and restore tools.
 - Rootless Debian port mapping from guest ports `80`/`443` to Android-compatible `2080`/`2443`.
-- Daily GitHub release checks with an Android notification linking to the release page; APK download stays in the browser.
+- GitHub release checks on launch, at most once a day, with an Android notification linking to the release page; APK download stays in the browser.
 - File browser for the app's Linux files, with file type and write-permission indicators.
 - Optional access to Android's Download and Documents folders. Access is off until enabled by the user.
-- Terminal color schemes, font and text-size selection, custom font reload, and configurable extra keys.
+- Terminal font and text-size selection, custom font reload, and configurable extra keys.
 - OSC 52 clipboard writes from Debian programs are disabled until enabled in Settings.
 - User selection for Debian sessions. An empty selection starts a root PRoot session; configured users are selected by their exact Debian username.
 - Custom DNS servers and Debian hostname settings, plus PRoot diagnostics and optional logs.
