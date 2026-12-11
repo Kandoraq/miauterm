@@ -12,8 +12,6 @@ class TerminalRow(val cols: Int) {
     val fgColors = IntArray(cols) { TerminalColor.DEFAULT_FG }
     val bgColors = IntArray(cols) { TerminalColor.DEFAULT_BG }
     val styles = ByteArray(cols) { 0 }
-    val isSearchMatch = BooleanArray(cols) { false }
-    val isSearchCurrent = BooleanArray(cols) { false }
     val isUrlLink = BooleanArray(cols) { false }
     var isWrapped: Boolean = false
 
@@ -53,10 +51,10 @@ class TerminalRow(val cols: Int) {
         fgColors[i] = TerminalColor.DEFAULT_FG
         bgColors[i] = TerminalColor.DEFAULT_BG
         styles[i] = 0
-        isSearchMatch[i] = false
-        isSearchCurrent[i] = false
         isUrlLink[i] = false
         setLink(i, null)
+        clearCombining(i)
+        refreshHasCombining()
         astral?.let { if (i in it.indices) it[i] = 0 }
         if (hasWide && wasWide) hasWide = containsWide()
     }
@@ -110,6 +108,40 @@ class TerminalRow(val cols: Int) {
         if (col in l.indices) l[col] = link
     }
 
+    private var combining: Array<String?>? = null
+
+    var hasCombining: Boolean = false
+        private set
+
+    fun combiningAt(col: Int): String? {
+        val c = combining ?: return null
+        return if (col in c.indices) c[col] else null
+    }
+
+    fun appendCombining(col: Int, codePoint: Int) {
+        if (col !in 0 until cols) return
+        val head = if (isTail(col)) col - 1 else col
+        if (head !in 0 until cols) return
+        var c = combining
+        if (c == null) {
+            c = arrayOfNulls(cols)
+            combining = c
+        }
+        val text = String(Character.toChars(codePoint))
+        c[head] = (c[head] ?: "") + text
+        hasCombining = true
+    }
+
+    private fun clearCombining(col: Int) {
+        val c = combining ?: return
+        if (col in c.indices) c[col] = null
+    }
+
+    private fun refreshHasCombining() {
+        val c = combining ?: run { hasCombining = false; return }
+        hasCombining = c.any { it != null }
+    }
+
     private var astral: IntArray? = null
 
     fun astralAt(col: Int): Int {
@@ -161,11 +193,11 @@ class TerminalRow(val cols: Int) {
         fgColors.fill(fg)
         bgColors.fill(bg)
         styles.fill(0)
-        isSearchMatch.fill(false)
-        isSearchCurrent.fill(false)
         isUrlLink.fill(false)
         hasUrlFlags = false
         links = null
+        combining = null
+        hasCombining = false
         astral = null
         isWrapped = false
         hasWide = false
@@ -181,11 +213,11 @@ class TerminalRow(val cols: Int) {
             fgColors[col] = fg
             bgColors[col] = bg
             styles[col] = style
-            isSearchMatch[col] = false
-            isSearchCurrent[col] = false
             isUrlLink[col] = false
             setLink(col, link)
+            clearCombining(col)
         }
+        refreshHasCombining()
     }
 
     fun setWide(col: Int, head: Char, tail: Char, fg: Int, bg: Int, style: Byte, link: String?) {
@@ -198,11 +230,11 @@ class TerminalRow(val cols: Int) {
             fgColors[i] = fg
             bgColors[i] = bg
             styles[i] = style
-            isSearchMatch[i] = false
-            isSearchCurrent[i] = false
             isUrlLink[i] = false
             setLink(i, link)
+            clearCombining(i)
         }
+        refreshHasCombining()
     }
 
     fun setChars(col: Int, src: CharArray, srcPos: Int, n: Int, fg: Int, bg: Int, style: Byte, link: String?) {
@@ -214,20 +246,16 @@ class TerminalRow(val cols: Int) {
         fgColors.fill(fg, from, to)
         bgColors.fill(bg, from, to)
         styles.fill(style, from, to)
-        isSearchMatch.fill(false, from, to)
-        isSearchCurrent.fill(false, from, to)
         isUrlLink.fill(false, from, to)
         if (link != null || links != null) {
             for (c in from until to) setLink(c, link)
         }
+        combining?.let { comb ->
+            for (c in from until to) if (c in comb.indices) comb[c] = null
+        }
+        refreshHasCombining()
     }
 
-    fun clearSearchFlags() {
-        for (i in 0 until cols) {
-            isSearchMatch[i] = false
-            isSearchCurrent[i] = false
-        }
-    }
 
     var hasUrlFlags: Boolean = false
 
@@ -243,10 +271,6 @@ class TerminalRow(val cols: Int) {
         System.arraycopy(other.fgColors, 0, fgColors, 0, count)
         System.arraycopy(other.bgColors, 0, bgColors, 0, count)
         System.arraycopy(other.styles, 0, styles, 0, count)
-        val mCount = minOf(cols, other.isSearchMatch.size)
-        System.arraycopy(other.isSearchMatch, 0, isSearchMatch, 0, mCount)
-        val cCount = minOf(cols, other.isSearchCurrent.size)
-        System.arraycopy(other.isSearchCurrent, 0, isSearchCurrent, 0, cCount)
         val uCount = minOf(cols, other.isUrlLink.size)
         System.arraycopy(other.isUrlLink, 0, isUrlLink, 0, uCount)
         hasUrlFlags = other.hasUrlFlags
@@ -258,6 +282,16 @@ class TerminalRow(val cols: Int) {
             val copy = arrayOfNulls<String>(cols)
             System.arraycopy(otherLinks, 0, copy, 0, minOf(cols, otherLinks.size))
             links = copy
+        }
+        val otherCombining = other.combining
+        if (otherCombining == null) {
+            combining = null
+            hasCombining = false
+        } else {
+            val copy = arrayOfNulls<String>(cols)
+            System.arraycopy(otherCombining, 0, copy, 0, minOf(cols, otherCombining.size))
+            combining = copy
+            refreshHasCombining()
         }
         val otherAstral = other.astral
         if (otherAstral == null) {
@@ -281,11 +315,10 @@ class TerminalRow(val cols: Int) {
             System.arraycopy(fgColors, startCol + clampedCount, fgColors, startCol, shiftCount)
             System.arraycopy(bgColors, startCol + clampedCount, bgColors, startCol, shiftCount)
             System.arraycopy(styles, startCol + clampedCount, styles, startCol, shiftCount)
-            System.arraycopy(isSearchMatch, startCol + clampedCount, isSearchMatch, startCol, shiftCount)
-            System.arraycopy(isSearchCurrent, startCol + clampedCount, isSearchCurrent, startCol, shiftCount)
             System.arraycopy(isUrlLink, startCol + clampedCount, isUrlLink, startCol, shiftCount)
             links?.let { System.arraycopy(it, startCol + clampedCount, it, startCol, shiftCount) }
             astral?.let { System.arraycopy(it, startCol + clampedCount, it, startCol, shiftCount) }
+            combining?.let { System.arraycopy(it, startCol + clampedCount, it, startCol, shiftCount) }
         }
         val blankStart = cols - clampedCount
         for (i in blankStart until cols) {
@@ -293,12 +326,12 @@ class TerminalRow(val cols: Int) {
             fgColors[i] = fg
             bgColors[i] = bg
             styles[i] = 0
-            isSearchMatch[i] = false
-            isSearchCurrent[i] = false
             isUrlLink[i] = false
             links?.let { l -> if (i in l.indices) l[i] = null }
             astral?.let { a -> if (i in a.indices) a[i] = 0 }
+            combining?.let { c -> if (i in c.indices) c[i] = null }
         }
+        refreshHasCombining()
         removeBrokenWide()
         hasWide = containsWide()
     }
@@ -312,23 +345,22 @@ class TerminalRow(val cols: Int) {
             System.arraycopy(fgColors, startCol, fgColors, startCol + clampedCount, shiftCount)
             System.arraycopy(bgColors, startCol, bgColors, startCol + clampedCount, shiftCount)
             System.arraycopy(styles, startCol, styles, startCol + clampedCount, shiftCount)
-            System.arraycopy(isSearchMatch, startCol, isSearchMatch, startCol + clampedCount, shiftCount)
-            System.arraycopy(isSearchCurrent, startCol, isSearchCurrent, startCol + clampedCount, shiftCount)
             System.arraycopy(isUrlLink, startCol, isUrlLink, startCol + clampedCount, shiftCount)
             links?.let { System.arraycopy(it, startCol, it, startCol + clampedCount, shiftCount) }
             astral?.let { System.arraycopy(it, startCol, it, startCol + clampedCount, shiftCount) }
+            combining?.let { System.arraycopy(it, startCol, it, startCol + clampedCount, shiftCount) }
         }
         for (i in startCol until minOf(cols, startCol + clampedCount)) {
             chars[i] = ' '
             fgColors[i] = fg
             bgColors[i] = bg
             styles[i] = 0
-            isSearchMatch[i] = false
-            isSearchCurrent[i] = false
             isUrlLink[i] = false
             links?.let { l -> if (i in l.indices) l[i] = null }
             astral?.let { a -> if (i in a.indices) a[i] = 0 }
+            combining?.let { c -> if (i in c.indices) c[i] = null }
         }
+        refreshHasCombining()
         removeBrokenWide()
         hasWide = containsWide()
     }
@@ -337,13 +369,19 @@ class TerminalRow(val cols: Int) {
         val start = from.coerceAtLeast(0)
         val end = to.coerceAtMost(cols)
         if (start >= end) return
-        if (!hasWide) {
+        if (!hasWide && !hasCombining) {
             sb.append(chars, start, end - start)
             return
         }
         for (i in start until end) {
             val ch = chars[i]
-            if (ch == ASTRAL) sb.appendCodePoint(astralAt(i)) else if (ch != WIDE_TAIL) sb.append(ch)
+            if (ch == ASTRAL) {
+                sb.appendCodePoint(astralAt(i))
+                combiningAt(i)?.let { sb.append(it) }
+            } else if (ch != WIDE_TAIL) {
+                sb.append(ch)
+                combiningAt(i)?.let { sb.append(it) }
+            }
         }
     }
 
@@ -353,24 +391,29 @@ class TerminalRow(val cols: Int) {
             lastNonSpace--
         }
         if (lastNonSpace < 0) return ""
-        if (!hasWide) return String(chars, 0, lastNonSpace + 1)
+        if (!hasWide && !hasCombining) return String(chars, 0, lastNonSpace + 1)
         val sb = StringBuilder(lastNonSpace + 1)
         appendText(sb, 0, lastNonSpace + 1)
         return sb.toString()
     }
 
     fun textColumns(): IntArray? {
-        if (!hasWide) return null
+        if (!hasWide && !hasCombining) return null
         var lastNonSpace = cols - 1
         while (lastNonSpace >= 0 && chars[lastNonSpace] == ' ') lastNonSpace--
 
-        val out = IntArray((lastNonSpace + 1) * 2)
+        val out = IntArray((lastNonSpace + 1) * 4)
         var n = 0
         for (i in 0..lastNonSpace) {
             val ch = chars[i]
             if (ch == WIDE_TAIL) continue
             out[n++] = i
             if (ch == ASTRAL) out[n++] = i
+            combiningAt(i)?.let { text ->
+                repeat(text.length) {
+                    if (n < out.size) out[n++] = i
+                }
+            }
         }
         return out.copyOf(n)
     }

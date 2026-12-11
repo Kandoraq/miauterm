@@ -74,7 +74,6 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
         currentLink = null
         isCursorVisible = true
         isWrapPending = false
-        clearSearchHighlights()
         clearUrlHighlights()
     }
 
@@ -432,6 +431,7 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
                 when (CharWidth.of(cp)) {
                     2 -> writeWide(c, src[start + 1])
                     1 -> writeAstral(cp)
+                    0 -> attachCombining(cp)
                 }
                 return start + 2
             }
@@ -440,7 +440,10 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
             return start + 1
         }
         when (CharWidth.of(c)) {
-            0 -> return start + 1
+            0 -> {
+                attachCombining(c.code)
+                return start + 1
+            }
             2 -> {
                 writeWide(c, TerminalRow.WIDE_TAIL)
                 return start + 1
@@ -450,6 +453,23 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
         while (j < end && !Character.isSurrogate(src[j]) && src[j] != TerminalRow.ASTRAL && CharWidth.isNarrow(src[j])) j++
         writeNarrow(src, start, j)
         return j
+    }
+
+    private fun attachCombining(codePoint: Int) {
+        if (rows <= 0 || cols <= 0) return
+        if (isWrapPending) {
+            val r = cursorRow.coerceIn(0, rows - 1)
+            screen[r].appendCombining(cols - 1, codePoint)
+            return
+        }
+        if (cursorCol > 0) {
+            val r = cursorRow.coerceIn(0, rows - 1)
+            screen[r].appendCombining(cursorCol - 1, codePoint)
+            return
+        }
+        if (cursorRow > 0 && screen[cursorRow - 1].isWrapped) {
+            screen[cursorRow - 1].appendCombining(cols - 1, codePoint)
+        }
     }
 
     private fun writeAstral(cp: Int) {
@@ -630,14 +650,6 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
         }
     }
 
-    data class SearchHit(val row: Int, val startCol: Int, val endCol: Int)
-
-    fun clearSearchHighlights() {
-        for (r in history) r.clearSearchFlags()
-        for (r in screen) r.clearSearchFlags()
-        alternateScreen?.forEach { it.clearSearchFlags() }
-    }
-
     fun clearUrlHighlights() {
         for (r in history) r.clearUrlFlags()
         for (r in screen) r.clearUrlFlags()
@@ -710,25 +722,6 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
             }
         }
         return null
-    }
-
-    fun markSearchHits(hits: List<SearchHit>, currentIndex: Int) {
-        clearSearchHighlights()
-        var lastRowIndex = Int.MIN_VALUE
-        var cachedRow: TerminalRow? = null
-        for ((idx, hit) in hits.withIndex()) {
-            if (hit.row != lastRowIndex) {
-                cachedRow = rowForIndex(hit.row)
-                lastRowIndex = hit.row
-            }
-            val row = cachedRow ?: continue
-            for (c in hit.startCol..hit.endCol) {
-                if (c in 0 until row.cols) {
-                    row.isSearchMatch[c] = true
-                    if (idx == currentIndex) row.isSearchCurrent[c] = true
-                }
-            }
-        }
     }
 
     fun transcript(maxLines: Int): String {

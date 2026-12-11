@@ -88,7 +88,7 @@ class TerminalScrollEquivalenceTest {
             put(r.cols)
             for (c in 0 until r.cols) {
                 put(r.chars[c].code); put(normFg(r.fgColors[c])); put(normBg(r.bgColors[c])); put(r.styles[c].toInt())
-                put(if (r.isSearchMatch[c]) 1 else 0); put(if (r.isUrlLink[c]) 1 else 0)
+                put(if (r.isUrlLink[c]) 1 else 0)
                 put(r.linkAt(c)?.hashCode() ?: 0)
             }
             put(if (r.isWrapped) 1 else 0)

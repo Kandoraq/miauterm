@@ -36,6 +36,7 @@ class DebianFilesActivity : AppCompatActivity() {
     private lateinit var pathView: TextView
     private lateinit var summaryView: TextView
     private lateinit var emptyView: TextView
+    private lateinit var loadingView: android.widget.ProgressBar
     private lateinit var filesList: RecyclerView
     private lateinit var adapter: FileAdapter
     private lateinit var toolbar: MaterialToolbar
@@ -60,6 +61,7 @@ class DebianFilesActivity : AppCompatActivity() {
         pathView = findViewById(R.id.filesPath)
         summaryView = findViewById(R.id.filesSummary)
         emptyView = findViewById(R.id.filesEmpty)
+        loadingView = findViewById(R.id.filesLoading)
         filesList = findViewById(R.id.filesList)
         toolbar = findViewById(R.id.filesToolbar)
         ViewCompat.setOnApplyWindowInsetsListener(toolbar) { view, insets ->
@@ -159,15 +161,24 @@ class DebianFilesActivity : AppCompatActivity() {
             showDirectory()
             return
         }
+        setLoading(true)
         fileExecutor.execute {
             val children = try {
                 directory.listFiles()?.mapNotNull { file ->
-                    runCatching { Entry(file, Os.lstat(file.absolutePath).st_mode) }.getOrNull()
+                    runCatching {
+                        Entry(
+                            file,
+                            Os.lstat(file.absolutePath).st_mode,
+                            size = file.length(),
+                            modified = file.lastModified()
+                        )
+                    }.getOrNull()
                 }?.sortedWith(compareBy<Entry>({ !it.isDirectory }, { it.file.name.lowercase() }))
             } catch (_: Exception) {
                 null
             }
             runOnUiThread {
+                setLoading(false)
                 if (isFinishing || isDestroyed || current !== directory) return@runOnUiThread
                 val relative = if (directory == root) "/" else "/${directory.relativeTo(root).path}"
                 pathView.text = getString(R.string.files_root_label, relative)
@@ -182,6 +193,11 @@ class DebianFilesActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun setLoading(loading: Boolean) {
+        loadingView.visibility = if (loading) View.VISIBLE else View.GONE
+        filesList.alpha = if (loading) 0.4f else 1f
     }
 
     private fun showEmptyState(message: String?) {
@@ -247,18 +263,21 @@ class DebianFilesActivity : AppCompatActivity() {
             initial = ""
         ) { name ->
             val target = File(directory, name)
-            if (!isInsideRoot(target) || target.exists()) {
-                showMessage(getString(R.string.files_name_exists))
-                return@promptForName false
+            fileExecutor.execute {
+                val error = when {
+                    !isInsideRoot(target) || target.exists() -> getString(R.string.files_name_exists)
+                    else -> {
+                        val result = runCatching { if (isDirectory) target.mkdir() else target.createNewFile() }
+                        if (!result.getOrDefault(false)) result.exceptionOrNull()?.message ?: getString(R.string.files_operation_failed)
+                        else null
+                    }
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (error == null) showDirectory() else showMessage(error)
+                }
             }
-            val result = runCatching { if (isDirectory) target.mkdir() else target.createNewFile() }
-            if (result.getOrDefault(false)) {
-                showDirectory()
-                true
-            } else {
-                showMessage(result.exceptionOrNull()?.message ?: getString(R.string.files_operation_failed))
-                false
-            }
+            true
         }
     }
 
@@ -267,17 +286,18 @@ class DebianFilesActivity : AppCompatActivity() {
         if (!isInsideRoot(parent) || !canModifyParent(file)) return
         promptForName(getString(R.string.files_rename), file.name) { name ->
             val destination = File(parent, name)
-            if (!isInsideRoot(parent) || destination.exists()) {
-                showMessage(getString(R.string.files_name_exists))
-                return@promptForName false
+            fileExecutor.execute {
+                val error = when {
+                    !isInsideRoot(parent) || destination.exists() -> getString(R.string.files_name_exists)
+                    !file.renameTo(destination) -> getString(R.string.files_operation_failed)
+                    else -> null
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (error == null) showDirectory() else showMessage(error)
+                }
             }
-            if (!file.renameTo(destination)) {
-                showMessage(getString(R.string.files_operation_failed))
-                false
-            } else {
-                showDirectory()
-                true
-            }
+            true
         }
     }
 
@@ -307,14 +327,17 @@ class DebianFilesActivity : AppCompatActivity() {
     private fun editFile(file: File, mode: Int) {
         runCatching {
             require(isInsideRoot(file) && file.isFile) { getString(R.string.files_unavailable) }
-            require(mode and 0x92 != 0 && file.canWrite()) { getString(R.string.files_read_only_folder) }
-            require(file.length() <= EDIT_LIMIT) { getString(R.string.files_edit_too_large) }
+            require(mode and 0x92 != 0) { getString(R.string.files_read_only_folder) }
+            setLoading(true)
             fileExecutor.execute {
                 val result = runCatching {
+                    require(file.length() <= EDIT_LIMIT) { getString(R.string.files_edit_too_large) }
+                    require(file.canWrite()) { getString(R.string.files_read_only_folder) }
                     val bytes = file.readBytes()
                     if (bytes.any { it == 0.toByte() }) null else bytes.toString(Charsets.UTF_8)
                 }
                 runOnUiThread {
+                    setLoading(false)
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     result.onSuccess { initial ->
                         if (initial == null) {
@@ -380,7 +403,7 @@ class DebianFilesActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT
             setText(initial)
             setSelection(text.length)
-            setPadding(24, 12, 24, 12)
+            setPadding((24 * resources.displayMetrics.density).toInt(), (12 * resources.displayMetrics.density).toInt(), (24 * resources.displayMetrics.density).toInt(), (12 * resources.displayMetrics.density).toInt())
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle(title)
@@ -426,13 +449,15 @@ class DebianFilesActivity : AppCompatActivity() {
     private fun showPreview(file: File) {
         runCatching {
             require(isInsideRoot(file) && file.isFile)
-            require(file.length() <= PREVIEW_LIMIT) { getString(R.string.files_preview_too_large) }
+            setLoading(true)
             fileExecutor.execute {
                 val result = runCatching {
+                    require(file.length() <= PREVIEW_LIMIT) { getString(R.string.files_preview_too_large) }
                     val bytes = file.readBytes()
                     if (bytes.any { it == 0.toByte() }) null else bytes.toString(Charsets.UTF_8)
                 }
                 runOnUiThread {
+                    setLoading(false)
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     result.onSuccess { text ->
                         if (text == null) {
@@ -455,7 +480,7 @@ class DebianFilesActivity : AppCompatActivity() {
             setTextColor(salu.Kandoraq.miauterm.view.Chrome.palette.text)
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
-            setPadding(18, 14, 18, 14)
+            setPadding((18 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt(), (18 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt())
             this.text = text
         }
         val scroll = android.widget.ScrollView(this).apply { addView(content) }
@@ -467,7 +492,14 @@ class DebianFilesActivity : AppCompatActivity() {
         salu.Kandoraq.miauterm.view.ChromeDialog.style(dialog)
     }
 
-    private data class Entry(val file: File, val mode: Int, val shortcut: Boolean = false, val label: String = file.name) {
+    private data class Entry(
+        val file: File,
+        val mode: Int,
+        val shortcut: Boolean = false,
+        val label: String = file.name,
+        val size: Long = 0L,
+        val modified: Long = 0L
+    ) {
         private val kind get() = mode and OsConstants.S_IFMT
         val isDirectory get() = kind == OsConstants.S_IFDIR
         val isSymlink get() = kind == OsConstants.S_IFLNK
@@ -522,7 +554,7 @@ class DebianFilesActivity : AppCompatActivity() {
                         R.string.files_entry_details,
                         getString(R.string.files_folder_type),
                         getString(R.string.files_mode_summary, mode),
-                        android.text.format.DateFormat.getDateFormat(this@DebianFilesActivity).format(entry.file.lastModified())
+                        android.text.format.DateFormat.getDateFormat(this@DebianFilesActivity).format(entry.modified)
                     )
                 }
                 entry.isSymlink -> {
@@ -531,9 +563,9 @@ class DebianFilesActivity : AppCompatActivity() {
                 else -> {
                     details.text = getString(
                         R.string.files_entry_details,
-                        Formatter.formatFileSize(this@DebianFilesActivity, entry.file.length()),
+                        Formatter.formatFileSize(this@DebianFilesActivity, entry.size),
                         getString(R.string.files_mode_summary, mode),
-                        android.text.format.DateFormat.getDateFormat(this@DebianFilesActivity).format(entry.file.lastModified())
+                        android.text.format.DateFormat.getDateFormat(this@DebianFilesActivity).format(entry.modified)
                     )
                 }
             }

@@ -72,5 +72,6 @@ class KeyMapperTest {
         assertEquals("\u001b[1;5P", seq(android.view.KeyEvent.KEYCODE_F1, ctrl = true))
         assertEquals("\u001b[24;5~", seq(android.view.KeyEvent.KEYCODE_F12, ctrl = true))
         assertEquals("keys without a modified form stay", "\t", seq(android.view.KeyEvent.KEYCODE_TAB, ctrl = true))
+        assertEquals("shift tab is backtab", "\u001b[Z", seq(android.view.KeyEvent.KEYCODE_TAB, shift = true))
     }
 }

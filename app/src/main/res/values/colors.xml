@@ -18,10 +18,6 @@
     <color name="miauterm_outline">#4B535A</color>
     <color name="miauterm_outline_variant">#262B30</color>
 
-    <color name="miauterm_key_bg">#24292E</color>
-    <color name="miauterm_key_pressed">#353C43</color>
-    <color name="miauterm_key_active">#FF8C32</color>
-    <color name="miauterm_key_active_text">#FFFFFF</color>
 
     <color name="miauterm_fg">#FFFFFF</color>
     <color name="miauterm_text_primary">#FFFFFF</color>

@@ -7,10 +7,13 @@ import salu.Kandoraq.miauterm.emulator.TerminalEmulator
 import salu.Kandoraq.miauterm.pty.PtyProcess
 import salu.Kandoraq.miauterm.runtime.DebianRuntime
 import salu.Kandoraq.miauterm.runtime.Environment
+import salu.Kandoraq.miauterm.runtime.RootfsAccess
 import salu.Kandoraq.miauterm.runtime.GuestArch
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
@@ -32,11 +35,29 @@ class TerminalSession(
     private var ptyProcess: PtyProcess? = null
     private var readerThread: Thread? = null
     private val rootfsRecoveryStarted = AtomicBoolean(false)
+    private val sharedAccessHeld = AtomicBoolean(false)
+
+    var stopOtherSessionsBeforeRepair: (() -> Unit)? = null
     private val starting = AtomicBoolean(false)
     private val destroyed = AtomicBoolean(false)
     @Volatile
     var isRunning = false
         private set
+
+    @Volatile
+    var isStarting = false
+        private set
+
+    private val startLatch = CountDownLatch(1)
+
+    fun awaitStart(timeoutMs: Long): Boolean {
+        return try {
+            startLatch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+    }
 
     var onSessionFinished: ((Int) -> Unit)? = null
     var onCloseRequested: (() -> Unit)? = null
@@ -64,11 +85,35 @@ class TerminalSession(
         }?.let { return it }
         val pid = ptyProcess?.pid ?: return null
         if (!isRunning) return startDirectory
-        return try {
+        val linked = try {
             android.system.Os.readlink("/proc/$pid/cwd").takeIf { it.startsWith("/") }
         } catch (e: Exception) {
             null
+        } ?: return null
+        if (failsafeMode) return linked
+        val root = Environment.getMiautermRoot(context).absolutePath
+        return if (linked == root) "/" else linked.removePrefix("$root/")
+            .takeIf { linked.startsWith("$root/") }?.let { "/$it" } ?: linked
+    }
+
+    internal fun normalizeGuestDirectory(raw: String?, fallback: String): String {
+        if (raw.isNullOrBlank()) return fallback
+        val root = Environment.getMiautermRoot(context).absolutePath
+        val guest = when {
+            raw == root -> "/"
+            raw.startsWith("$root/") -> raw.removePrefix(root)
+            raw.startsWith("/") -> raw
+            else -> return fallback
         }
+        val parts = ArrayList<String>()
+        for (part in guest.split('/')) {
+            when (part) {
+                "", "." -> Unit
+                ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.size - 1)
+                else -> parts.add(part)
+            }
+        }
+        return "/" + parts.joinToString("/")
     }
 
     fun transcript(): String = emulator.lock.withLock {
@@ -77,6 +122,7 @@ class TerminalSession(
 
     fun start() {
         if (isRunning || destroyed.get() || !starting.compareAndSet(false, true)) return
+        isStarting = true
         var stage = "preparing session"
         try {
             val shell: String
@@ -93,6 +139,10 @@ class TerminalSession(
                 DebianRuntime.recordRuntimeEvent(context, "Failsafe session requested; home=${home.absolutePath}")
             } else {
                 val root = Environment.getMiautermRoot(context)
+                if (!RootfsAccess.acquireShared(600_000)) {
+                    throw IllegalStateException("Another Debian operation is in progress; try again in a moment")
+                }
+                sharedAccessHeld.set(true)
                 if (root.isDirectory) {
                     stage = "checking Debian usr-merge links"
                     DebianRuntime.repairUsrMergeLinks(root)
@@ -129,6 +179,7 @@ class TerminalSession(
                         emulator.processInput(noticeBytes, 0, noticeBytes.size)
                         thread(name = "Miauterm-rootfs-repair") {
                             try {
+                                runCatching { stopOtherSessionsBeforeRepair?.invoke() }
                                 val repaired = runCatching { DebianRuntime.install(context) }.getOrDefault(false)
                                 val repairedShell = DebianRuntime.shellPathForSession(root)
                                 if (repaired && repairedShell != null && repairedShell.isFile && repairedShell.canExecute()) {
@@ -153,10 +204,7 @@ class TerminalSession(
                     throw IllegalStateException(detail)
                 }
 
-                val requestedDirectory = startDirectory
-                    ?.takeIf { it.startsWith(root.absolutePath) }
-                    ?.removePrefix(root.absolutePath)
-                    ?.ifEmpty { account.home } ?: account.home
+                val requestedDirectory = normalizeGuestDirectory(startDirectory, account.home)
                 val selectedHome = account.home.trimEnd('/').ifEmpty { "/" }
                 val otherAccountHomes = DebianRuntime.accounts(root)
                     .asSequence()
@@ -216,7 +264,6 @@ class TerminalSession(
             }
             emulator.onClipboardSet = { text -> TerminalBridge.onClipboardRequest(context, text) }
             emulator.onCommandFinished = { durationMs, exitCode ->
-                guestWorkingDirectory = null
                 TerminalBridge.onCommandFinished(context, numberProvider?.invoke() ?: 1, durationMs, exitCode)
             }
             emulator.onSendResponse = { response -> write(response) }
@@ -251,7 +298,14 @@ class TerminalSession(
                 } catch (e: Exception) {
                     if (isRunning) Log.e(tag, "Error in PTY reader: ${e.message}", e)
                 } finally {
-                    val code = try { process.waitFor() } catch (e: Exception) {
+                    val fatalEmulatorFailure = emulatorFailures >= 3
+                    if (fatalEmulatorFailure) {
+                        runCatching { process.destroy() }
+                    }
+                    isRunning = false
+                    val code = try {
+                        if (fatalEmulatorFailure) process.waitFor(3_000) else process.waitFor()
+                    } catch (e: Exception) {
                         Log.w(tag, "Could not wait for the terminal process: ${e.message}")
                         -1
                     }
@@ -259,7 +313,6 @@ class TerminalSession(
                     val duration = System.currentTimeMillis() - startTime
                     DebianRuntime.recordRuntimeEvent(context, "Terminal process exited; code=$code durationMs=$duration")
                     Log.i(tag, "Process exited with code $code after ${duration}ms")
-                    isRunning = false
                     if (code != 0) {
                         val msg = "\r\n[Linux session exited with code $code - see Settings > Debian system > diagnostic log]\r\n"
                         val bytes = msg.toByteArray(Charsets.UTF_8)
@@ -284,6 +337,15 @@ class TerminalSession(
             showStartupFailure(message)
         } finally {
             starting.set(false)
+            isStarting = false
+            startLatch.countDown()
+            if (!isRunning) {
+                runCatching {
+                    if (sharedAccessHeld.compareAndSet(true, false)) {
+                        RootfsAccess.releaseShared()
+                    }
+                }
+            }
         }
     }
 
@@ -303,17 +365,21 @@ class TerminalSession(
         emulator.processInput(bytes, 0, bytes.size)
     }
 
+    private val droppedWrites = AtomicLong(0)
+
     private val writeExecutor: java.util.concurrent.ExecutorService = java.util.concurrent.ThreadPoolExecutor(
         1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
         java.util.concurrent.LinkedBlockingQueue<Runnable>(1024),
         { runnable -> Thread(runnable, "Miauterm-PtyWriter").apply { isDaemon = true } },
-        java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy()
+        java.util.concurrent.ThreadPoolExecutor.AbortPolicy()
     )
 
     fun write(bytes: ByteArray) {
-        if (!isRunning || writeExecutor.isShutdown) return
+        if (writeExecutor.isShutdown) return
+        if (!isRunning && !isStarting) return
         try {
             writeExecutor.execute {
+                if (isStarting) awaitStart(10_000)
                 if (!isRunning) return@execute
                 try {
                     ptyProcess?.outputStream?.let { os ->
@@ -327,7 +393,10 @@ class TerminalSession(
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-
+            val dropped = runCatching { droppedWrites.incrementAndGet() }.getOrDefault(1L)
+            if (dropped == 1L || dropped % 1000L == 0L) {
+                Log.w(tag, "PTY write queue full; dropped $dropped writes")
+            }
         }
     }
 
@@ -355,18 +424,37 @@ class TerminalSession(
     }
 
     fun awaitProcessExit(timeoutMs: Long) {
-        try { readerThread?.join(timeoutMs) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        val reader = readerThread ?: return
+        if (reader === Thread.currentThread()) return
+        try { reader.join(timeoutMs) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
     }
 
     fun destroy() {
         runCatching { destroyed.set(true) }
         isRunning = false
+        runCatching {
+            if (sharedAccessHeld.compareAndSet(true, false)) {
+                RootfsAccess.releaseShared()
+            }
+        }
         writeExecutor.shutdownNow()
         ptyProcess?.destroy()
-        try {
-            readerThread?.interrupt()
-            readerThread?.join(1000)
-        } catch (_: Exception) {}
+        val reader = readerThread ?: return
+        if (reader === Thread.currentThread()) return
+        val interruptAndJoin = {
+            try {
+                reader.interrupt()
+                reader.join(1000)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            } catch (_: Exception) {
+            }
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            thread(start = true, name = "Miauterm-PtyDestroy") { interruptAndJoin() }
+        } else {
+            interruptAndJoin()
+        }
     }
 }
 

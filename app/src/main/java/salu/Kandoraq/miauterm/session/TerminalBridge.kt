@@ -36,11 +36,11 @@ object TerminalBridge {
 
     fun onClipboardRequest(context: Context, text: String) {
         val app = context.applicationContext
-        val allowed = runCatching {
-            clipboardWritesAllowed(PreferenceManager.getDefaultSharedPreferences(app))
-        }.getOrDefault(false)
-        if (!allowed) return
         mainHandler.post {
+            val allowed = runCatching {
+                clipboardWritesAllowed(PreferenceManager.getDefaultSharedPreferences(app))
+            }.getOrDefault(false)
+            if (!allowed) return@post
             try {
                 val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@post
                 cm.setPrimaryClip(ClipData.newPlainText("Miauterm", text))

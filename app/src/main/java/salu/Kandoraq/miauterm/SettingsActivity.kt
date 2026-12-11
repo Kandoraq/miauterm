@@ -42,6 +42,7 @@ class SettingsActivity : AppCompatActivity() {
     internal val backupPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri?.let {
             runDebianOperation(getString(R.string.debian_backup_done), closeSettings = false) { context ->
+                stopSessionsAndForget(context)
                 DebianBackup.export(context, it)
             }
         }
@@ -49,6 +50,18 @@ class SettingsActivity : AppCompatActivity() {
     internal val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { confirmRestore(it) }
     }
+    internal val notificationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+
+    internal fun requestNotificationPermissionIfNeeded() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        notificationPermissionRequest.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -119,7 +132,7 @@ class SettingsActivity : AppCompatActivity() {
             setTextColor(salu.Kandoraq.miauterm.view.Chrome.palette.text)
             textSize = 11f
             typeface = android.graphics.Typeface.MONOSPACE
-            setPadding(18, 14, 18, 14)
+            setPadding((18 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt(), (18 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt())
             this.text = text.ifBlank { getString(R.string.proot_log_empty) }
         }
         val scroll = android.widget.ScrollView(this).apply { addView(body) }
@@ -273,7 +286,7 @@ class SettingsActivity : AppCompatActivity() {
             android.widget.Toast.makeText(this, getString(R.string.extra_keys_invalid, parsed.error), android.widget.Toast.LENGTH_LONG).show()
             return
         }
-        val specials = ExtraKeysLayout.Special.values().filter { it != ExtraKeysLayout.Special.FIND }
+        val specials = ExtraKeysLayout.Special.values().toList()
         val selected = specials.map { special ->
             parsed.rows.flatten().any { it is ExtraKeysLayout.SpecialKey && it.special == special }
         }.toBooleanArray()
@@ -533,7 +546,7 @@ class SettingsActivity : AppCompatActivity() {
             setTextColor(salu.Kandoraq.miauterm.view.Chrome.palette.text)
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
-            setPadding(20, 16, 20, 16)
+            setPadding((20 * resources.displayMetrics.density).toInt(), (16 * resources.displayMetrics.density).toInt(), (20 * resources.displayMetrics.density).toInt(), (16 * resources.displayMetrics.density).toInt())
         }
         salu.Kandoraq.miauterm.view.ChromeDialog.style(
             AlertDialog.Builder(this)
@@ -715,7 +728,6 @@ class SettingsActivity : AppCompatActivity() {
             updateSharedFolderPreference()
             val preferenceIcons = mapOf(
                 "terminal_font" to R.drawable.ic_text_fields,
-                "terminal_font_size" to R.drawable.ic_text_fields,
                 "show_session_tabs" to R.drawable.ic_layers,
                 "keep_screen_on" to R.drawable.ic_lightbulb,
                 "secure_screen" to R.drawable.ic_shield,
@@ -725,18 +737,11 @@ class SettingsActivity : AppCompatActivity() {
                 "allow_osc52_explicit_opt_in" to R.drawable.ic_clipboard,
                 "notify_servers" to R.drawable.ic_server,
                 "shared_folder_access" to R.drawable.ic_folder_shared,
-                "network_settings_toggle" to R.drawable.ic_server,
-                "custom_dns_servers" to R.drawable.ic_server,
                 "custom_hostname" to R.drawable.ic_person,
-                "reset_custom_dns" to R.drawable.ic_restart,
-                "reset_custom_hostname" to R.drawable.ic_restart,
-                "reset_extra_keys" to R.drawable.ic_restart,
-                DebianRuntime.PREF_LINUX_USER to R.drawable.ic_person,
                 DebianRuntime.PREF_PROOT_DIAGNOSTICS to R.drawable.ic_tune,
                 "view_proot_log" to R.drawable.ic_receipt,
                 "clear_proot_log" to R.drawable.ic_delete,
                 "failsafe_session" to R.drawable.ic_build,
-                "rootfs_failsafe_guide" to R.drawable.ic_build,
                 "backup_debian" to R.drawable.ic_backup,
                 "restore_debian" to R.drawable.ic_restore,
                 "reset_debian" to R.drawable.ic_restart,
@@ -827,6 +832,15 @@ class SettingsActivity : AppCompatActivity() {
                         }
                     }
                     false
+                }
+            }
+
+            listOf("notify_long_commands", "notify_servers").forEach { key ->
+                findPreference<SwitchPreferenceCompat>(key)?.setOnPreferenceChangeListener { _, newValue ->
+                    if (newValue == true) {
+                        (activity as? SettingsActivity)?.requestNotificationPermissionIfNeeded()
+                    }
+                    true
                 }
             }
 

@@ -73,8 +73,8 @@ class TerminalWideCharTest {
     @Test
     fun invisibleCharactersTakeNoCell() {
         val e = TerminalEmulator(rows = 3, cols = 10)
-        e.feed("a​b️c")
-        assertEquals("abc", e.row().getText())
+        e.feed("a\u200bb\uFE0Fc")
+        assertEquals("a\u200bb\uFE0Fc", e.row().getText())
         assertEquals(3, e.buffer.cursorCol)
     }
 
@@ -252,18 +252,12 @@ class TerminalWideCharTest {
     }
 
     @Test
-    fun searchFindsChineseAndMarksTheRightCells() {
+    fun chineseTextKeepsTheRightCells() {
         val e = TerminalEmulator(rows = 3, cols = 20)
         e.feed("a你好b你好")
-        val hits = TerminalSearch.findAll(e.buffer, "你好")
-        assertEquals(2, hits.size)
-        assertEquals(1, hits[0].startCol)
-        assertEquals("covers the second cell of 好 too", 4, hits[0].endCol)
-        assertEquals(6, hits[1].startCol)
-        assertEquals(9, hits[1].endCol)
-        val one = TerminalSearch.findAll(e.buffer, "b")
-        assertEquals(5, one[0].startCol)
-        assertEquals(5, one[0].endCol)
+        assertEquals("你好", e.buffer.getSelectedText(0, 1, 0, 4))
+        assertEquals("你好", e.buffer.getSelectedText(0, 6, 0, 9))
+        assertEquals("b", e.buffer.getSelectedText(0, 5, 0, 5))
     }
 
     @Test

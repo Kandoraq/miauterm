@@ -85,23 +85,16 @@ class TerminalView @JvmOverloads constructor(
             }
             isCtrlPressed = false
             isAltPressed = false
-            searchHits = emptyList()
-            searchIndex = -1
-            searchQuery = ""
             urlHits = emptyList()
             urlRefreshCounter = 0
             updateTerminalDimensions()
             refreshAccessibilityText()
-            onSearchChanged?.invoke("", -1, 0)
             postInvalidate()
         }
 
 
     private val screenUpdatePosted = AtomicBoolean(false)
-    private val searchScanPending = AtomicBoolean(false)
     private val urlScanPending = AtomicBoolean(false)
-    private val searchScanGeneration = java.util.concurrent.atomic.AtomicInteger(0)
-    private val searchScanOwner = java.util.concurrent.atomic.AtomicInteger(0)
     private val urlScanGeneration = java.util.concurrent.atomic.AtomicInteger(0)
     private val urlScanOwner = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile
@@ -113,9 +106,6 @@ class TerminalView @JvmOverloads constructor(
                 urlRefreshCounter++
                 if (urlRefreshCounter % URL_REFRESH_CADENCE == 0) {
                     try { refreshUrlLinks() } catch (_: Exception) {}
-                    if (searchQuery.isNotEmpty()) {
-                        try { refreshSearchHighlights() } catch (_: Exception) {}
-                    }
                 }
                 postScreenUpdate()
             }
@@ -148,13 +138,11 @@ class TerminalView @JvmOverloads constructor(
         clipboardExecutor?.shutdownNow()
         clipboardExecutor = null
         session?.emulator?.onScreenUpdate = null
-        searchScanGeneration.incrementAndGet()
         urlScanGeneration.incrementAndGet()
         synchronized(this) {
             terminalScanExecutor?.shutdownNow()
             terminalScanExecutor = null
         }
-        searchScanPending.set(false)
         urlScanPending.set(false)
     }
 
@@ -201,12 +189,12 @@ class TerminalView @JvmOverloads constructor(
         if (!emulator.lock.tryLock()) return
         try {
             val buffer = emulator.buffer
-            val snapshot = StringBuilder()
+            val lines = ArrayList<String>()
             for (r in 0 until rows) {
                 val line = buffer.getVisibleRow(r, scrollOffset).getText()
-                if (line.isNotEmpty()) snapshot.append(line).append('\n')
+                if (line.isNotEmpty()) lines.add(line)
             }
-            accessibilityText = snapshot.toString().trimEnd()
+            accessibilityText = lines.takeLast(5).joinToString("\n")
         } finally {
             emulator.lock.unlock()
         }
@@ -237,9 +225,14 @@ class TerminalView @JvmOverloads constructor(
     private var cursorBlinkOn = true
     private var isCursorBlinkScheduled = false
 
+    private fun reducedMotion(): Boolean =
+        android.provider.Settings.Global.getFloat(
+            context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        ) == 0f
+
     private val cursorBlinkRunnable = object : Runnable {
         override fun run() {
-            if (session?.emulator?.isCursorBlinking != true || !hasWindowFocus()) {
+            if (reducedMotion() || session?.emulator?.isCursorBlinking != true || !hasWindowFocus()) {
                 stopCursorBlink()
                 return
             }
@@ -259,6 +252,10 @@ class TerminalView @JvmOverloads constructor(
     }
 
     private fun restartCursorBlink() {
+        if (reducedMotion()) {
+            stopCursorBlink()
+            return
+        }
         if (!isCursorBlinkScheduled) return
         removeCallbacks(cursorBlinkRunnable)
         cursorBlinkOn = true
@@ -337,14 +334,6 @@ class TerminalView @JvmOverloads constructor(
         color = selectionBackground(Chrome.palette.dark, TerminalColor.DEFAULT_BG, Chrome.palette.accent)
         style = Paint.Style.FILL
     }
-    private val searchMatchPaint = Paint().apply {
-        color = Chrome.mix(TerminalColor.DEFAULT_BG, TerminalColor.DEFAULT_FG, 0.25f)
-        style = Paint.Style.FILL
-    }
-    private val searchCurrentPaint = Paint().apply {
-        color = TerminalColor.ANSI_COLORS[3]
-        style = Paint.Style.FILL
-    }
     private val linkUnderlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Chrome.palette.accent
         strokeWidth = 2f
@@ -399,14 +388,6 @@ class TerminalView @JvmOverloads constructor(
         get() = session?.emulator?.buffer?.history?.size ?: 0
 
     var onModifiersChanged: (() -> Unit)? = null
-
-    var searchHits: List<TerminalBuffer.SearchHit> = emptyList()
-        private set
-    var searchIndex: Int = -1
-        private set
-    var searchQuery: String = ""
-        private set
-    var onSearchChanged: ((query: String, index: Int, total: Int) -> Unit)? = null
 
     var urlHits: List<TerminalSearch.UrlHit> = emptyList()
         private set
@@ -488,11 +469,10 @@ class TerminalView @JvmOverloads constructor(
             val row = ((touchY / charHeight) + 1).toInt().coerceIn(1, rows)
             val isUp = lines > 0
             val count = kotlin.math.abs(lines)
-            val sb = StringBuilder()
-            for (i in 0 until count) {
-                sb.append(emulator.getMouseScrollSequence(isUp, col, row))
-            }
-            session.write(sb.toString())
+            val bytes = java.io.ByteArrayOutputStream()
+            val sequence = emulator.getMouseScrollBytes(isUp, col, row)
+            repeat(count) { bytes.write(sequence) }
+            session.write(bytes.toByteArray())
             return true
         } else if (isAlternate) {
             val isAppCursor = emulator.isApplicationCursorKeys
@@ -645,7 +625,7 @@ class TerminalView @JvmOverloads constructor(
                 val rows = emulator.buffer.rows
                 val col = ((e.x / charWidth) + 1).toInt().coerceIn(1, cols)
                 val row = ((e.y / charHeight) + 1).toInt().coerceIn(1, rows)
-                session?.write(emulator.getMouseClickSequence(button = 0, col = col, row = row))
+                session?.write(emulator.getMouseClickBytes(button = 0, col = col, row = row))
             }
             return true
         }
@@ -760,8 +740,6 @@ class TerminalView @JvmOverloads constructor(
         selectionHandleStroke.color = Chrome.palette.outline
         selectionBgPaint.color = selectionBackground(Chrome.palette.dark, TerminalColor.DEFAULT_BG, Chrome.palette.accent)
         linkUnderlinePaint.color = Chrome.palette.accent
-        searchMatchPaint.color = Chrome.mix(TerminalColor.DEFAULT_BG, TerminalColor.DEFAULT_FG, 0.25f)
-        searchCurrentPaint.color = TerminalColor.ANSI_COLORS[3]
         invalidate()
     }
 
@@ -911,6 +889,7 @@ class TerminalView @JvmOverloads constructor(
         val thumbHeight = max(28 * d, trackHeight * rows / (historyLines + rows).toFloat())
         val progress = 1f - scrollOffset.coerceAtMost(historyLines).toFloat() / historyLines
         val thumbTop = trackTop + (trackHeight - thumbHeight) * progress
+        // 3dp thumb inside a 6dp track: deliberate one-off so the thumb stays grabbable
         scrollThumbPaint.color = Chrome.withAlpha(p.accent, 150)
         canvas.drawRoundRect(width - 5 * d, thumbTop, width - 2 * d, thumbTop + thumbHeight, 1.5f * d, 1.5f * d, scrollThumbPaint)
 
@@ -954,14 +933,11 @@ class TerminalView @JvmOverloads constructor(
 
     private fun cellBackground(row: TerminalRow, c: Int, selected: Boolean): Int {
         if (selected) return selectionBgPaint.color
-        if (c < row.isSearchMatch.size && row.isSearchMatch[c]) {
-            return if (c < row.isSearchCurrent.size && row.isSearchCurrent[c]) searchCurrentPaint.color else searchMatchPaint.color
-        }
         return if ((row.styles[c].toInt() and 4) != 0) row.fgColors[c] else row.bgColors[c]
     }
 
     private fun cellForeground(row: TerminalRow, c: Int, selected: Boolean): Int {
-        if (selected || (c < row.isSearchCurrent.size && row.isSearchCurrent[c])) return Color.BLACK
+        if (selected) return Color.BLACK
         return if ((row.styles[c].toInt() and 4) != 0) row.bgColors[c] else row.fgColors[c]
     }
 
@@ -986,6 +962,11 @@ class TerminalView @JvmOverloads constructor(
         textPaint.color = color
         textPaint.isFakeBoldText = bold
         textPaint.isUnderlineText = underline
+    }
+
+    private fun drawCombining(canvas: Canvas, row: TerminalRow, col: Int, x: Float, baseline: Float) {
+        val text = row.combiningAt(col) ?: return
+        canvas.drawText(text, 0, text.length, x, baseline, textPaint)
     }
 
     private fun drawRowText(canvas: Canvas, row: TerminalRow, bufferRow: Int, n: Int, y: Float, sel: IntArray?) {
@@ -1017,16 +998,19 @@ class TerminalView @JvmOverloads constructor(
             setTextPaint(color, bold, underline)
             if (ch == TerminalRow.ASTRAL) {
                 drawAstral(canvas, row.astralAt(c), c * charWidth, y, baseline, color)
+                drawCombining(canvas, row, c, c * charWidth, baseline)
                 c++
                 continue
             }
             if (row.hasWide && row.isWideHead(c)) {
                 drawWide(canvas, chars, c, baseline)
+                drawCombining(canvas, row, c, c * charWidth, baseline)
                 c += 2
                 continue
             }
-            if (!isFixedPitch || ch.code !in 0x21..0x7e) {
+            if (!isFixedPitch || ch.code !in 0x21..0x7e || row.combiningAt(c) != null) {
                 canvas.drawText(chars, c, 1, c * charWidth, baseline, textPaint)
+                drawCombining(canvas, row, c, c * charWidth, baseline)
                 c++
                 continue
             }
@@ -1036,6 +1020,7 @@ class TerminalView @JvmOverloads constructor(
             while (end < n) {
                 val next = chars[end]
                 val nextSelected = isSelected(sel, bufferRow, end)
+                if (row.combiningAt(end) != null) break
                 if (next == ' ') {
                     if (underline || (row.styles[end].toInt() and 2) != 0 || (!nextSelected && isLinkCell(row, end))) break
                 } else {
@@ -1393,7 +1378,7 @@ class TerminalView @JvmOverloads constructor(
             gravity = Gravity.CENTER_VERTICAL
             val pad = (4 * density).toInt()
             setPadding(pad, pad, pad, pad)
-            background = Chrome.rounded(p.raised, 8 * density, p.outline, hairline)
+            background = Chrome.rounded(p.raised, Chrome.RADIUS_POPUP_DP * density, p.outline, hairline)
         }
 
         fun divider() = View(context).apply {
@@ -1404,6 +1389,7 @@ class TerminalView @JvmOverloads constructor(
         val createButton = { label: Int, onClick: () -> Unit ->
             TextView(context).apply {
                 setText(label)
+                contentDescription = context.getString(label)
                 setTextColor(p.textDim)
                 textSize = 14f
                 typeface = Typeface.DEFAULT
@@ -1413,7 +1399,10 @@ class TerminalView @JvmOverloads constructor(
                 minWidth = (64 * density).toInt()
                 minHeight = (48 * density).toInt()
                 minimumHeight = (48 * density).toInt()
-                background = Chrome.flatPressable(p.raised, p.raisedHigh)
+                background = Chrome.pressable(
+                    Chrome.rounded(p.raised, Chrome.RADIUS_POPUP_INNER_DP * density),
+                    Chrome.rounded(p.raisedHigh, Chrome.RADIUS_POPUP_INNER_DP * density)
+                )
                 setOnClickListener { onClick() }
             }
         }
@@ -1721,128 +1710,6 @@ class TerminalView @JvmOverloads constructor(
             session?.write(sequence)
         }
         return sequence.isNotEmpty()
-    }
-
-    private fun postSearchChanged() {
-        val listener = onSearchChanged ?: return
-        val q = searchQuery
-        val i = searchIndex
-        val t = searchHits.size
-        post { try { listener.invoke(q, i, t) } catch (_: Exception) {} }
-    }
-
-    fun startSearch(query: String) {
-        searchQuery = query
-        searchIndex = -1
-        searchScanGeneration.incrementAndGet()
-        if (query.isEmpty()) {
-            searchHits = emptyList()
-            session?.emulator?.let { emulator -> emulator.lock.withLock { emulator.buffer.clearSearchHighlights() } }
-            postSearchChanged()
-            postInvalidate()
-            return
-        }
-        queueSearchScan(resetToLatest = true)
-    }
-
-    private fun refreshSearchHighlights() = queueSearchScan(resetToLatest = false)
-
-    private fun queueSearchScan(resetToLatest: Boolean) {
-        val emulator = session?.emulator ?: return
-        val query = searchQuery
-        if (query.isEmpty()) return
-        val generation = searchScanGeneration.incrementAndGet()
-        if (!searchScanPending.compareAndSet(false, true)) return
-        searchScanOwner.set(generation)
-        val sessionAtRequest = session
-        try {
-            scanExecutor().execute {
-                val hits = try {
-                    emulator.lock.withLock { TerminalSearch.findAll(emulator.buffer, query, ignoreCase = true) }
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val posted = post {
-                    if (searchScanOwner.get() != generation) return@post
-                    searchScanPending.set(false)
-                    if (generation != searchScanGeneration.get() || session !== sessionAtRequest || searchQuery != query) {
-                        if (isAttachedToWindow && searchQuery.isNotEmpty()) {
-                            queueSearchScan(resetToLatest = resetToLatest || searchQuery != query)
-                        }
-                        return@post
-                    }
-                    val priorAnchor = searchHits.getOrNull(searchIndex)?.let { it.row to it.startCol }
-                    val priorIndex = searchIndex
-                    val anchorIndex = priorAnchor?.let { old ->
-                        hits.indexOfFirst { it.row == old.first && it.startCol == old.second }.takeIf { it >= 0 }
-                    }
-                    searchHits = hits
-                    searchIndex = when {
-                        hits.isEmpty() -> -1
-                        resetToLatest -> hits.lastIndex
-                        anchorIndex != null -> anchorIndex
-                        else -> priorIndex.coerceIn(0, hits.lastIndex)
-                    }
-                    emulator.lock.withLock {
-                        emulator.buffer.markSearchHits(hits, searchIndex)
-                        if (resetToLatest || (priorAnchor != null && anchorIndex == null)) {
-                            hits.getOrNull(searchIndex)?.let(::scrollToSearchHit)
-                        }
-                    }
-                    postSearchChanged()
-                    postInvalidate()
-                }
-                if (!posted && searchScanOwner.compareAndSet(generation, 0)) searchScanPending.set(false)
-            }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            if (searchScanOwner.compareAndSet(generation, 0)) searchScanPending.set(false)
-        }
-    }
-
-    fun nextSearchHit() {
-        if (searchHits.isEmpty()) return
-        val emulator = session?.emulator ?: return
-        searchIndex = (searchIndex + 1) % searchHits.size
-        emulator.lock.withLock {
-            emulator.buffer.markSearchHits(searchHits, searchIndex)
-            scrollToSearchHit(searchHits[searchIndex])
-        }
-        postSearchChanged()
-        postInvalidate()
-    }
-
-    fun prevSearchHit() {
-        if (searchHits.isEmpty()) return
-        val emulator = session?.emulator ?: return
-        searchIndex = if (searchIndex - 1 < 0) searchHits.size - 1 else searchIndex - 1
-        emulator.lock.withLock {
-            emulator.buffer.markSearchHits(searchHits, searchIndex)
-            scrollToSearchHit(searchHits[searchIndex])
-        }
-        postSearchChanged()
-        postInvalidate()
-    }
-
-    fun clearSearch() {
-        searchHits = emptyList()
-        searchIndex = -1
-        searchQuery = ""
-        try {
-            val emulator = session?.emulator ?: return
-            emulator.lock.withLock { emulator.buffer.clearSearchHighlights() }
-        } finally {
-            postSearchChanged()
-            postInvalidate()
-        }
-    }
-
-    private fun scrollToSearchHit(hit: TerminalBuffer.SearchHit) {
-        val buffer = session?.emulator?.buffer ?: return
-        val maxOffset = buffer.history.size
-        val alreadyVisible = scrollOffset >= -hit.row && scrollOffset <= (rows - 1 - hit.row)
-        if (alreadyVisible) return
-        val desired = (rows / 2) - hit.row
-        scrollOffset = desired.coerceIn(0, maxOffset)
     }
 
     fun refreshUrlLinks() {
@@ -2262,6 +2129,10 @@ class TerminalView @JvmOverloads constructor(
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && actionPopup != null) {
+            hideActionPopup()
+            return true
+        }
 
         when (clipboardShortcut(keyCode, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed)) {
             ClipboardShortcut.PASTE -> {
@@ -2342,8 +2213,8 @@ internal fun selectionHoldsCell(norm: IntArray, row: Int, col: Int): Boolean =
     (row > norm[0] || (row == norm[0] && col >= norm[1])) &&
         (row < norm[2] || (row == norm[2] && col <= norm[3]))
 
-internal const val MIN_PINCH_TEXT_SP = 6f
-internal const val MAX_PINCH_TEXT_SP = 36f
+internal const val MIN_PINCH_TEXT_SP = 10f
+internal const val MAX_PINCH_TEXT_SP = 18f
 
 internal fun pinchTextSize(startSp: Float, scale: Float): Float =
     Math.round(startSp * scale).toFloat().coerceIn(MIN_PINCH_TEXT_SP, MAX_PINCH_TEXT_SP)

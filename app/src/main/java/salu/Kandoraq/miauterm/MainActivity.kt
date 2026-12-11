@@ -15,6 +15,7 @@ import java.lang.ref.WeakReference
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -63,6 +64,7 @@ class MainActivity : AppCompatActivity() {
         private const val SHORTCUT_NEW_SESSION = "new_session"
         private const val SHORTCUT_FAILSAFE = "failsafe"
         private const val SHORTCUT_SETTINGS = "settings"
+        private const val PREF_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
 
         private fun runBootstrapOnce(
             app: android.content.Context,
@@ -117,8 +119,12 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var bootstrapCancelFlag: java.util.concurrent.atomic.AtomicBoolean? = null
     private var shortcutNewSession = false
-    private var shortcutSettings = false
+    private var pendingShortcutAction: String? = null
     private var releaseCheckStarted = false
+
+    private val notificationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,10 +139,10 @@ class MainActivity : AppCompatActivity() {
         ) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
         }
-        when (intent?.getStringExtra(EXTRA_SHORTCUT_ACTION)) {
-            SHORTCUT_SETTINGS -> shortcutSettings = true
+        when (val shortcut = parseShortcutAction(intent)) {
             SHORTCUT_NEW_SESSION -> shortcutNewSession = true
-            SHORTCUT_FAILSAFE -> pendingFailsafeSession = true
+            null -> Unit
+            else -> pendingShortcutAction = shortcut
         }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -288,12 +294,52 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        if (shortcutSettings) {
-            startActivity(Intent(this, SettingsActivity::class.java))
-            finish()
+        applyPreferences()
+        requestNotificationPermissionOnFirstLaunch()
+        val shortcut = pendingShortcutAction
+        pendingShortcutAction = null
+        if (shortcut != null) {
+            confirmShortcut(shortcut)
             return
         }
-        applyPreferences()
+        startAfterPreferences()
+    }
+
+    private fun parseShortcutAction(intent: Intent?): String? {
+        val shortcut = intent?.getStringExtra(EXTRA_SHORTCUT_ACTION) ?: return null
+        val expectedAction = when (shortcut) {
+            SHORTCUT_SETTINGS -> "salu.Kandoraq.Miauterm.shortcut.SETTINGS"
+            SHORTCUT_NEW_SESSION -> "salu.Kandoraq.Miauterm.shortcut.NEW_SESSION"
+            SHORTCUT_FAILSAFE -> "salu.Kandoraq.Miauterm.shortcut.FAILSAFE"
+            else -> return null
+        }
+        return shortcut.takeIf { intent.action == expectedAction }
+    }
+
+    private fun confirmShortcut(action: String) {
+        val message = when (action) {
+            SHORTCUT_SETTINGS -> R.string.shortcut_settings_confirm
+            else -> R.string.shortcut_failsafe_confirm
+        }
+        AlertDialog.Builder(this)
+            .setMessage(message)
+            .setPositiveButton(R.string.yes) { _, _ ->
+                when (action) {
+                    SHORTCUT_SETTINGS -> {
+                        startActivity(Intent(this, SettingsActivity::class.java))
+                        finish()
+                    }
+                    else -> {
+                        pendingFailsafeSession = true
+                        startAfterPreferences()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.no, null)
+            .show()
+    }
+
+    private fun startAfterPreferences() {
         val systemReady = !pendingFailsafeSession && DebianRuntime.isInstalled(this)
         if (pendingFailsafeSession) {
             pendingFailsafeSession = false
@@ -352,7 +398,14 @@ class MainActivity : AppCompatActivity() {
                             val detail = DebianRuntime.lastInstallError
                             val message = if (detail.isNullOrBlank()) activity.getString(R.string.debian_install_failed)
                             else activity.getString(R.string.debian_install_failed_details, detail)
-                            android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show()
+                            AlertDialog.Builder(activity)
+                                .setTitle(R.string.debian_reinstall_confirm_title)
+                                .setMessage(message)
+                                .setPositiveButton(R.string.debian_install_retry) { _, _ ->
+                                    activity.startAfterPreferences()
+                                }
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show()
                         }
                     }
                     if (success) {
@@ -434,7 +487,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         var current = sessionManager.currentSession
-        if (current != null && current.isRunning) {
+        if (current != null && (current.isRunning || current.isStarting)) {
             terminalView.session = current
         } else if (!isBootstrapping && DebianRuntime.isInstalled(this) && !pendingFailsafeSession) {
             if (current != null) sessionManager.discardDeadSessions()
@@ -526,7 +579,6 @@ class MainActivity : AppCompatActivity() {
                 }.onFailure { android.util.Log.e("MainActivity", "Could not apply extra-key configuration", it) }.getOrNull()
                     ?: return@execute
                 val rows = result.rows
-                    .map { row -> row.filterNot { it is ExtraKeysLayout.SpecialKey && it.special == ExtraKeysLayout.Special.FIND } }
                     .filter { it.isNotEmpty() }
                     .ifEmpty { ExtraKeysLayout.DEFAULT_ROWS }
                 activityRef.get()?.runOnUiThread {
@@ -623,8 +675,8 @@ class MainActivity : AppCompatActivity() {
             arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
             intArrayOf(p.accent, p.textDim)
         )
-        btnDrawerSettings.background = null
-        btnDrawerFiles.background = null
+        btnDrawerSettings.background = Chrome.flatPressable(p.bar, p.raisedHigh)
+        btnDrawerFiles.background = Chrome.flatPressable(p.bar, p.raisedHigh)
         btnDrawerSettings.stateListAnimator = null
         btnDrawerFiles.stateListAnimator = null
         btnDrawerSettings.imageTintList = iconTint
@@ -649,6 +701,7 @@ class MainActivity : AppCompatActivity() {
         binding.drawerNewSessionIcon.isEnabled = enabled
         btnDrawerNewSession.background = StateListDrawable().apply {
             addState(intArrayOf(-android.R.attr.state_enabled), ColorDrawable(p.raised))
+            addState(intArrayOf(android.R.attr.state_focused), ColorDrawable(p.raisedHigh))
             addState(
                 intArrayOf(android.R.attr.state_pressed),
                 ColorDrawable(Chrome.mix(p.accentStrong, p.fg, 0.18f))
@@ -689,7 +742,7 @@ class MainActivity : AppCompatActivity() {
                 latch.countDown()
             }
         }
-        if (!latch.await(10, java.util.concurrent.TimeUnit.SECONDS)) return false
+        if (!latch.await(120, java.util.concurrent.TimeUnit.SECONDS)) return false
         return confirmed.get()
     }
 
@@ -718,7 +771,7 @@ class MainActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextColor(p.text)
             setHintTextColor(p.textFaint)
-            setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             background = Chrome.flatPressable(p.raised, p.raisedHigh)
         }
         val failsafe = android.widget.CheckBox(this).apply {
@@ -728,7 +781,7 @@ class MainActivity : AppCompatActivity() {
         }
         val content = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding((22 * density).toInt(), (8 * density).toInt(), (22 * density).toInt(), 0)
+            setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), 0)
             addView(nameInput, android.widget.LinearLayout.LayoutParams(-1, -2))
             addView(failsafe, android.widget.LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = (8 * density).toInt()
@@ -767,7 +820,7 @@ class MainActivity : AppCompatActivity() {
             hint = getString(R.string.new_session_name_hint)
             setTextColor(p.text)
             setHintTextColor(p.textFaint)
-            setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             background = Chrome.flatPressable(p.raised, p.raisedHigh)
         }
         val dialog = AlertDialog.Builder(this)
@@ -843,6 +896,17 @@ class MainActivity : AppCompatActivity() {
         } else {
             openInitialSession()
         }
+    }
+
+    private fun requestNotificationPermissionOnFirstLaunch() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val preferences = PreferenceManager.getDefaultSharedPreferences(this)
+        if (preferences.getBoolean(PREF_NOTIFICATION_PERMISSION_ASKED, false)) return
+        preferences.edit().putBoolean(PREF_NOTIFICATION_PERMISSION_ASKED, true).apply()
+        notificationPermissionRequest.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun openInitialSession() {

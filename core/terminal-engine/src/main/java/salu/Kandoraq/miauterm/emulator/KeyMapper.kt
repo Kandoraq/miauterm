@@ -11,6 +11,9 @@ object KeyMapper {
         isShift: Boolean = false
     ): ByteArray? {
 
+        if (keyCode == KeyEvent.KEYCODE_TAB && isShift && !isCtrl && !isAlt) {
+            return "\u001b[Z".toByteArray(Charsets.UTF_8)
+        }
         if (isCtrl || isShift) {
             val modifier = 1 + (if (isShift) 1 else 0) + (if (isAlt) 2 else 0) + (if (isCtrl) 4 else 0)
             modifiedSequence(keyCode, modifier)?.let { return it.toByteArray(Charsets.UTF_8) }

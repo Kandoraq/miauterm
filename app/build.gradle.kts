@@ -103,7 +103,7 @@ android {
 
     if (!hasReleaseSigning) {
         project.tasks.matching {
-            it.name in setOf("assembleRelease", "bundleRelease", "packageRelease")
+            it.name.matches(Regex("^(assemble|bundle|package).*Release$"))
         }.configureEach {
             doFirst {
                 throw GradleException(
@@ -159,7 +159,9 @@ android {
 
     testOptions {
         unitTests {
-            // Robolectric needs Android stub defaults; disable only with explicit stubs for each call.
+            // Plain JUnit suites (runtime/session) call android.system.Os and
+            // android.util.Log stubs directly; Robolectric suites shadow them.
+            // The blanket default stays scoped to this module only.
             isReturnDefaultValues = true
 
             isIncludeAndroidResources = true

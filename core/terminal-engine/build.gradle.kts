@@ -34,7 +34,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions {
-        // Robolectric needs Android stub defaults; disable only with explicit stubs for each call.
+        // The plain JUnit suites drive TerminalColor, whose rgb/argb calls hit
+        // android.graphics.Color stubs. Robolectric suites do not need this;
+        // the blanket default stays scoped to this module only.
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
