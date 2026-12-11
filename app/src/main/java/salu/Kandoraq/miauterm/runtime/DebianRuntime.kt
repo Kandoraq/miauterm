@@ -543,14 +543,14 @@ object DebianRuntime {
                 (process.javaClass.getDeclaredField("pid").apply { isAccessible = true }.get(process) as Number).toInt()
             }.getOrDefault(-1)
             if (rootPid > 0) killProcessTree(rootPid)
-            runCatching { process.destroyForcibly() }
-            runCatching { process.inputStream.close() }
+            ignoreFailure { process.destroyForcibly() }
+            ignoreFailure { process.inputStream.close() }
             readerThread.join(2_000)
             throw IllegalStateException("Linux command timed out after ${timeoutMs / 1000} seconds")
         }
         readerThread.join(2_000)
         if (readerThread.isAlive) {
-            runCatching { process.inputStream.close() }
+            ignoreFailure { process.inputStream.close() }
             readerThread.join(1_000)
         }
         val text = synchronized(output) { output.toString().trim() }
@@ -581,7 +581,7 @@ object DebianRuntime {
                 }
             }
             descendants.asReversed().forEach { pid ->
-                runCatching { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
+                ignoreFailure { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
             }
         } catch (_: Exception) {
         }
@@ -1230,13 +1230,20 @@ object DebianRuntime {
         return value.ifBlank { "localhost" }.lowercase(java.util.Locale.ROOT)
     }
 
+    private inline fun ignoreFailure(action: () -> Unit) {
+        try {
+            action()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun updateHostnameFile(root: File, hostname: String) {
         val etc = File(root, "etc")
         if (ElfLinkerPatcher.isSymlink(etc) || !etc.isDirectory) return
         val hostnameFile = File(etc, "hostname")
         if (ElfLinkerPatcher.isSymlink(hostnameFile)) return
         if (!hostnameFile.isFile || runCatching { hostnameFile.readText().trim() }.getOrNull() != hostname) {
-            runCatching { FileInstaller.install(hostnameFile, "$hostname\n", 420) }
+            ignoreFailure { FileInstaller.install(hostnameFile, "$hostname\n", 420) }
         }
     }
 
@@ -1247,7 +1254,7 @@ object DebianRuntime {
         if (ElfLinkerPatcher.isSymlink(hostFile)) return
         val value = "${Build.MANUFACTURER} ${Build.MODEL}".trim() + "\n"
         if (runCatching { hostFile.readText() }.getOrNull() != value) {
-            runCatching { FileInstaller.install(hostFile, value, 420) }
+            ignoreFailure { FileInstaller.install(hostFile, value, 420) }
         }
     }
 
