@@ -1,6 +1,9 @@
 package salu.Kandoraq.miauterm.view
 
 import android.content.DialogInterface
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -179,7 +182,9 @@ class TerminalInterfaceTest {
 
         adapter.onBindViewHolder(holder, 0)
 
-        assertEquals(null, holder.binding.btnSessionClose.background)
+        val background = holder.binding.btnSessionClose.background as StateListDrawable
+        val idleBackground = background.getStateDrawable(background.stateCount - 1) as ColorDrawable
+        assertEquals(Color.TRANSPARENT, idleBackground.color)
     }
 
     @Test

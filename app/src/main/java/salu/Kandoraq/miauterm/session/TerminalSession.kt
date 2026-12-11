@@ -475,15 +475,19 @@ class TerminalSession(
         val reader = readerThread
         val finishDestroy = {
             try {
-                if (process != null) process.waitFor(2_000)
-                if (reader != null && reader !== Thread.currentThread()) {
-                    reader.interrupt()
-                    reader.join(1_000)
-                }
+                awaitPtyShutdownBeforeRelease(
+                    waitForPty = { process?.waitFor() },
+                    stopReader = {
+                        if (reader != null && reader !== Thread.currentThread()) {
+                            reader.interrupt()
+                            reader.join(1_000)
+                        }
+                    },
+                    releaseRootfsAccess = ::releaseRootfsSharedAccess
+                )
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             } catch (_: Exception) {
-            } finally {
                 releaseRootfsSharedAccess()
             }
         }
@@ -506,3 +510,16 @@ internal fun failsafeEnvironment(home: File, cache: File): Array<String> = array
     "LC_ALL=C.UTF-8",
     "TMPDIR=${cache.absolutePath}"
 )
+
+internal fun awaitPtyShutdownBeforeRelease(
+    waitForPty: () -> Unit,
+    stopReader: () -> Unit,
+    releaseRootfsAccess: () -> Unit
+) {
+    try {
+        waitForPty()
+        stopReader()
+    } finally {
+        releaseRootfsAccess()
+    }
+}

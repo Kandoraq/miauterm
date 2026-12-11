@@ -73,6 +73,43 @@ class TerminalSessionTest {
     }
 
     @Test
+    fun destroyKeepsRootfsGateUntilPtyReaperFinishes() {
+        assertTrue(RootfsAccess.acquireShared(1_000))
+        val waitStarted = CountDownLatch(1)
+        val allowReap = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val worker = Thread {
+            try {
+                awaitPtyShutdownBeforeRelease(
+                    waitForPty = {
+                        waitStarted.countDown()
+                        allowReap.await()
+                    },
+                    stopReader = {},
+                    releaseRootfsAccess = { RootfsAccess.releaseShared() }
+                )
+            } finally {
+                finished.countDown()
+            }
+        }.apply { start() }
+
+        try {
+            assertTrue(waitStarted.await(1, java.util.concurrent.TimeUnit.SECONDS))
+            val resetAcquiredTooEarly = RootfsAccess.acquireExclusive(50)
+            if (resetAcquiredTooEarly) RootfsAccess.releaseExclusive()
+            assertFalse("Reset must remain blocked until the PTY is reaped", resetAcquiredTooEarly)
+            allowReap.countDown()
+            assertTrue(finished.await(1, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue("Reset may proceed after the PTY is reaped", RootfsAccess.acquireExclusive(1_000))
+            RootfsAccess.releaseExclusive()
+        } finally {
+            allowReap.countDown()
+            worker.join(1_000)
+            if (worker.isAlive) RootfsAccess.releaseShared()
+        }
+    }
+
+    @Test
     fun testIsRunningFieldIsVolatile() {
         val runningField = TerminalSession::class.java.getDeclaredField("isRunning")
         assertTrue(

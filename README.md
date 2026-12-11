@@ -63,7 +63,7 @@ Package compatibility depends on the program's kernel requirements, architecture
 ## Features
 
 - Bundled Debian 13 root filesystem for the device architecture, with first-run extraction progress.
-- Up to eight named terminal sessions, a failsafe shell, and Debian reset, backup, and restore tools.
+- Up to eight named terminal sessions with restored working directories and transcripts, a failsafe shell, and Debian reset, backup, and restore tools.
 - Rootless Debian port mapping from guest ports `80`/`443` to Android-compatible `2080`/`2443`.
 - GitHub release checks on launch, at most once a day, with an Android notification linking to the release page; APK download stays in the browser.
 - File browser for the app's Linux files, with file type and write-permission indicators.

@@ -1,6 +1,7 @@
 package salu.Kandoraq.miauterm.session
 
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -41,7 +42,9 @@ class SessionAdapter(
         }
         binding.btnSessionClose.isFocusable = true
         binding.btnSessionClose.isClickable = true
-        binding.btnSessionClose.background = null
+        binding.btnSessionClose.background = Chrome.flatPressable(Color.TRANSPARENT, p.raisedHigh)
+        binding.btnSessionClose.stateListAnimator = null
+        binding.btnSessionClose.elevation = 0f
         binding.sessionCursor.visibility = if (isActive) View.VISIBLE else View.INVISIBLE
         binding.sessionCursor.setBackgroundColor(p.accent)
         binding.sessionLabelText.setTextColor(if (isActive) p.text else p.textDim)
