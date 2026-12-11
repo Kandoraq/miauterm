@@ -25,6 +25,22 @@ class TerminalEmulatorTest {
     }
 
     @Test
+    fun callbackFailureDoesNotDropLaterCallbacksOrScreenUpdate() {
+        val emulator = TerminalEmulator(rows = 2, cols = 20)
+        var response: String? = null
+        var updates = 0
+        emulator.onTitleChange = { throw IllegalStateException("listener failure") }
+        emulator.onSendResponse = { response = it }
+        emulator.onScreenUpdate = { updates++ }
+        val input = "\u001b]0;title\u0007\u001b[5n".toByteArray()
+
+        emulator.processInput(input, 0, input.size)
+
+        assertEquals("\u001b[0n", response)
+        assertEquals(1, updates)
+    }
+
+    @Test
     fun testLargeInputExceeding16KBIsFullyConsumedWithoutDroppingBytes() {
         val emulator = TerminalEmulator(rows = 5, cols = 80)
 

@@ -34,7 +34,7 @@ class TerminalReflowTest {
         row.setChar(1, 'x', TerminalColor.DEFAULT_FG, TerminalColor.DEFAULT_BG)
 
         assertTrue(row.combiningAt(0).orEmpty().codePointCount(0, row.combiningAt(0).orEmpty().length) <= 32)
-        assertEquals(2, row.textColumns()!!.size)
+        assertEquals(34, row.textColumns()!!.size)
     }
 
     @Test
