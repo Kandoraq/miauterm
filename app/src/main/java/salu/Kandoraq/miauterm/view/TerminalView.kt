@@ -160,10 +160,11 @@ class TerminalView @JvmOverloads constructor(
 
     private fun playBell() {
         post {
-            runCatching {
+            try {
                 val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60)
                 tone.startTone(ToneGenerator.TONE_PROP_BEEP, 80)
                 postDelayed({ tone.release() }, 200)
+            } catch (_: Exception) {
             }
         }
     }
@@ -1792,9 +1793,9 @@ class TerminalView @JvmOverloads constructor(
     fun showKeyboard() {
         requestFocus()
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+        imm?.showSoftInput(this, 0)
         post {
-            imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+            imm?.showSoftInput(this, 0)
         }
     }
 

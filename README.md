@@ -16,7 +16,7 @@
 <br>
 
 > **Project status: Experimental**<br>
-> The current app version is **0.2.1** (codename **Coral**). Separate APKs target ARM64, ARMv7, and x86_64 Android devices; runtime behavior and package compatibility can vary by device and Android version.
+> The current app version is **0.2.2** (codename **Coral**). Separate APKs target ARM64, ARMv7, and x86_64 Android devices; runtime behavior and package compatibility can vary by device and Android version.
 
 Miauterm is an unofficial fork of [Cortex Terminal](https://github.com/ssfuisu/cortex). It retains upstream terminal and Android application code while replacing Cortex's native Ubuntu runtime with a Debian 13 (Trixie) root filesystem launched through PRoot. Each APK bundles the Debian architecture that matches its Android ABI. Miauterm is an independent project and is not affiliated with or endorsed by the Cortex maintainers.
 
@@ -85,7 +85,7 @@ These features use Miauterm changes and retained Cortex components. See [Credits
 | Target SDK | 36 |
 | CPU architecture | `arm64-v8a`, `armeabi-v7a`, or `x86_64` |
 | Linux distribution | Bundled Debian 13 (Trixie) for the matching architecture |
-| App version | 0.2.1 |
+| App version | 0.2.2 |
 | App language | English only |
 
 Miauterm stores Debian inside its app-private files directory and extracts the bundled root filesystem on first start. The first launch shows extraction progress before opening the Debian shell. Leave enough device storage for the extracted system and packages you install. `apt update` and package installation require network access.
@@ -152,7 +152,7 @@ The [Releases page](https://github.com/Kandoraq/miauterm/releases) contains the 
 
 ### Release history
 
-The [release notes directory](.github/release-notes/) contains changes for [0.1.0](.github/release-notes/v0.1.0.md), [0.1.1](.github/release-notes/v0.1.1.md), [0.1.2-coral](.github/release-notes/v0.1.2-coral.md), [0.1.3-coral](.github/release-notes/v0.1.3-coral.md), [0.1.4-coral](.github/release-notes/v0.1.4-coral.md), [0.1.5-coral](.github/release-notes/v0.1.5-coral.md), [0.1.6-coral](.github/release-notes/v0.1.6-coral.md), [0.1.7-coral](.github/release-notes/v0.1.7-coral.md), [0.1.8-coral](.github/release-notes/v0.1.8-coral.md), [0.1.9-coral](.github/release-notes/v0.1.9-coral.md), [0.2.0](.github/release-notes/v0.2.0.md), and [0.2.1](.github/release-notes/v0.2.1.md).
+The [release notes directory](.github/release-notes/) contains changes for [0.1.0](.github/release-notes/v0.1.0.md), [0.1.1](.github/release-notes/v0.1.1.md), [0.1.2-coral](.github/release-notes/v0.1.2-coral.md), [0.1.3-coral](.github/release-notes/v0.1.3-coral.md), [0.1.4-coral](.github/release-notes/v0.1.4-coral.md), [0.1.5-coral](.github/release-notes/v0.1.5-coral.md), [0.1.6-coral](.github/release-notes/v0.1.6-coral.md), [0.1.7-coral](.github/release-notes/v0.1.7-coral.md), [0.1.8-coral](.github/release-notes/v0.1.8-coral.md), [0.1.9-coral](.github/release-notes/v0.1.9-coral.md), [0.2.0](.github/release-notes/v0.2.0.md), and [0.2.1](.github/release-notes/v0.2.1.md), and [0.2.2](.github/release-notes/v0.2.2.md).
 
 ## Terminal commands and fonts
 
@@ -220,7 +220,8 @@ miauterm/
 │   │   ├── v0.1.8-coral.md
 │   │   ├── v0.1.9-coral.md
 │   │   ├── v0.2.0.md
-│   │   └── v0.2.1.md
+│   │   ├── v0.2.1.md
+│   │   └── v0.2.2.md
 │   └── workflows/
 │       └── build-apk.yml
 ├── .gitignore

@@ -132,7 +132,7 @@ class TerminalSession(
                 candidate.isDirectory
             }.getOrDefault(false)
         }
-        return requested.takeIf(::valid) ?: fallback
+        return requested.takeIf(::valid) ?: fallback.takeIf(::valid) ?: "/"
     }
 
     fun transcript(): String = emulator.lock.withLock {
@@ -186,7 +186,11 @@ class TerminalSession(
                         emulator.processInput(noticeBytes, 0, noticeBytes.size)
                         thread(name = "Miauterm-rootfs-repair") {
                             try {
-                                runCatching { stopOtherSessionsBeforeRepair?.invoke() }
+                                try {
+                                    stopOtherSessionsBeforeRepair?.invoke()
+                                } catch (error: Exception) {
+                                    Log.w(tag, "Could not stop other sessions before rootfs repair", error)
+                                }
                                 val repaired = runCatching { DebianRuntime.install(context) }.getOrDefault(false)
                                 val repairedShell = DebianRuntime.shellPathForSession(root)
                                 if (repaired && repairedShell != null && repairedShell.isFile && repairedShell.canExecute()) {
@@ -301,7 +305,10 @@ class TerminalSession(
                             if (emulatorFailures >= 3) {
                                 val msg = "\r\n[Miauterm could not render Linux output - see diagnostic log]\r\n"
                                 val bytes = msg.toByteArray(Charsets.UTF_8)
-                                runCatching { emulator.processInput(bytes, 0, bytes.size) }
+                                try {
+                                    emulator.processInput(bytes, 0, bytes.size)
+                                } catch (_: Exception) {
+                                }
                                 break
                             }
                         }
@@ -311,7 +318,10 @@ class TerminalSession(
                 } finally {
                     val fatalEmulatorFailure = emulatorFailures >= 3
                     if (fatalEmulatorFailure) {
-                        runCatching { process.destroy() }
+                        try {
+                            process.destroy()
+                        } catch (_: Exception) {
+                        }
                     }
                     isRunning = false
                     val code = try {
@@ -327,11 +337,17 @@ class TerminalSession(
                     if (code != 0) {
                         val msg = "\r\n[Linux session exited with code $code - see Settings > Debian system > diagnostic log]\r\n"
                         val bytes = msg.toByteArray(Charsets.UTF_8)
-                        runCatching { emulator.processInput(bytes, 0, bytes.size) }
+                        try {
+                            emulator.processInput(bytes, 0, bytes.size)
+                        } catch (_: Exception) {
+                        }
                     } else if (duration <= SessionManager.SESSION_START_GRACE_MS) {
                         val msg = "\r\n[Debian shell exited immediately - see Settings > Debian system > diagnostic log]\r\n"
                         val bytes = msg.toByteArray(Charsets.UTF_8)
-                        runCatching { emulator.processInput(bytes, 0, bytes.size) }
+                        try {
+                            emulator.processInput(bytes, 0, bytes.size)
+                        } catch (_: Exception) {
+                        }
                     }
                     releaseRootfsSharedAccess()
                     onSessionFinished?.invoke(code)

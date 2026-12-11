@@ -42,9 +42,15 @@ object DebianRuntime {
     private val hostRefreshExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "Miauterm-HostRefresh").apply { isDaemon = true }
     }
-    private val repositoryDnsExecutor = Executors.newFixedThreadPool(2) { task ->
-        Thread(task, "Miauterm-RepositoryDns").apply { isDaemon = true }
-    }
+    private val repositoryDnsExecutor = java.util.concurrent.ThreadPoolExecutor(
+        2,
+        2,
+        0L,
+        TimeUnit.MILLISECONDS,
+        java.util.concurrent.ArrayBlockingQueue(2),
+        { task -> Thread(task, "Miauterm-RepositoryDns").apply { isDaemon = true } },
+        java.util.concurrent.ThreadPoolExecutor.AbortPolicy()
+    )
     private const val MAX_REPOSITORY_HOSTS = 64
     private const val MAX_SOURCE_FILES = 128
     private const val MAX_SOURCE_BYTES = 1024 * 1024
@@ -1123,14 +1129,20 @@ object DebianRuntime {
         for (host in hosts) {
             val remaining = deadline - System.currentTimeMillis()
             if (remaining <= 0) break
-            val lookup = repositoryDnsExecutor.submit<List<InetAddress>> { resolveRepositoryHost(host) }
+            val lookup = try {
+                repositoryDnsExecutor.submit<List<InetAddress>> { resolveRepositoryHost(host) }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                break
+            }
             val addresses = try {
                 lookup.get(remaining, TimeUnit.MILLISECONDS)
             } catch (_: TimeoutException) {
                 lookup.cancel(true)
+                repositoryDnsExecutor.purge()
                 break
             } catch (_: Exception) {
                 lookup.cancel(true)
+                repositoryDnsExecutor.purge()
                 emptyList()
             }
             addresses.forEach { address ->

@@ -56,6 +56,7 @@ class TerminalSessionTest {
         assertEquals("/home/user", session.checkedGuestDirectory(root, "/does-not-exist", "/home/user"))
         assertEquals("/home/user", session.checkedGuestDirectory(root, "/escape", "/home/user"))
         assertEquals("/home/user", session.checkedGuestDirectory(root, "/home/user", "/home/user"))
+        assertEquals("/", session.checkedGuestDirectory(root, "/does-not-exist", "/missing-home"))
         assertTrue(home.isDirectory)
     }
 
