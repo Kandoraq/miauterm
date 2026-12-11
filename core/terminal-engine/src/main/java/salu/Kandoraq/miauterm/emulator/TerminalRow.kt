@@ -3,6 +3,7 @@ package salu.Kandoraq.miauterm.emulator
 class TerminalRow(val cols: Int) {
     companion object {
 
+        const val MAX_COMBINING_CODE_POINTS = 32
         const val WIDE_TAIL = '\u0000'
 
         const val ASTRAL = '\uFFFF'
@@ -127,9 +128,23 @@ class TerminalRow(val cols: Int) {
             c = arrayOfNulls(cols)
             combining = c
         }
-        val text = String(Character.toChars(codePoint))
-        c[head] = (c[head] ?: "") + text
+        val existing = c[head].orEmpty()
+        if (existing.codePointCount(0, existing.length) >= MAX_COMBINING_CODE_POINTS) return
+        c[head] = buildString(existing.length + Character.charCount(codePoint)) {
+            append(existing)
+            appendCodePoint(codePoint)
+        }
         hasCombining = true
+    }
+
+    fun copyCombiningFrom(source: TerminalRow, sourceCol: Int, targetCol: Int) {
+        val text = source.combiningAt(sourceCol) ?: return
+        var offset = 0
+        while (offset < text.length) {
+            val codePoint = text.codePointAt(offset)
+            appendCombining(targetCol, codePoint)
+            offset += Character.charCount(codePoint)
+        }
     }
 
     private fun clearCombining(col: Int) {
@@ -402,19 +417,16 @@ class TerminalRow(val cols: Int) {
         var lastNonSpace = cols - 1
         while (lastNonSpace >= 0 && chars[lastNonSpace] == ' ') lastNonSpace--
 
-        val out = IntArray((lastNonSpace + 1) * 4)
-        var n = 0
+        val columns = ArrayList<Int>(lastNonSpace + 1)
         for (i in 0..lastNonSpace) {
             val ch = chars[i]
             if (ch == WIDE_TAIL) continue
-            out[n++] = i
-            if (ch == ASTRAL) out[n++] = i
+            columns.add(i)
+            if (ch == ASTRAL) columns.add(i)
             combiningAt(i)?.let { text ->
-                repeat(text.length) {
-                    if (n < out.size) out[n++] = i
-                }
+                repeat(text.codePointCount(0, text.length)) { columns.add(i) }
             }
         }
-        return out.copyOf(n)
+        return columns.toIntArray()
     }
 }

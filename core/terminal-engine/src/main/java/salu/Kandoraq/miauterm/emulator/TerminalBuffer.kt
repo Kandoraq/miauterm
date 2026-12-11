@@ -263,6 +263,7 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
                         } else {
                             row.setWide(col, from.chars[sourceCol], from.chars[sourceCol + 1], from.fgColors[sourceCol], from.bgColors[sourceCol], from.styles[sourceCol], from.linkAt(sourceCol))
                         }
+                        row.copyCombiningFrom(from, sourceCol, col)
                         col += 2
                         copied += 2
                     } else {
@@ -272,6 +273,7 @@ class TerminalBuffer(var rows: Int, var cols: Int, private val maxHistory: Int =
                         } else {
                             row.setChar(col, ch, from.fgColors[sourceCol], from.bgColors[sourceCol], from.styles[sourceCol], from.linkAt(sourceCol))
                         }
+                        row.copyCombiningFrom(from, sourceCol, col)
                         col++
                         copied++
                     }

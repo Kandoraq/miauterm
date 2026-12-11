@@ -978,6 +978,11 @@ class TerminalView @JvmOverloads constructor(
             val selected = isSelected(sel, bufferRow, c)
 
             if (ch == ' ' && (row.styles[c].toInt() and 2) == 0) {
+                val combining = row.combiningAt(c)
+                if (combining != null) {
+                    setTextPaint(cellForeground(row, c, selected), (row.styles[c].toInt() and 1) != 0, false)
+                    drawCombining(canvas, row, c, c * charWidth, baseline)
+                }
                 if (!selected && isLinkCell(row, c)) {
                     canvas.drawLine(c * charWidth, y + charHeight - 3f, (c + 1) * charWidth, y + charHeight - 3f, linkUnderlinePaint)
                 }
