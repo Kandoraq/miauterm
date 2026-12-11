@@ -6,6 +6,25 @@ import org.junit.Test
 class TerminalEmulatorTest {
 
     @Test
+    fun colonRgbGroupDoesNotResetWhenFollowedByAnotherSgrParameter() {
+        val emulator = TerminalEmulator(rows = 2, cols = 20)
+        val input = "\u001b[38:2::255:0:0;1mX".toByteArray()
+        emulator.processInput(input, 0, input.size)
+
+        assertEquals(android.graphics.Color.rgb(255, 0, 0), emulator.buffer.screen[0].fgColors[0])
+        assertEquals(1, emulator.buffer.screen[0].styles[0].toInt())
+    }
+
+    @Test
+    fun colonUnderlineParameterDoesNotActAsSgrReset() {
+        val emulator = TerminalEmulator(rows = 2, cols = 20)
+        val input = "\u001b[31m\u001b[4:0mX".toByteArray()
+        emulator.processInput(input, 0, input.size)
+
+        assertEquals(TerminalColor.ANSI_COLORS[1], emulator.buffer.screen[0].fgColors[0])
+    }
+
+    @Test
     fun testLargeInputExceeding16KBIsFullyConsumedWithoutDroppingBytes() {
         val emulator = TerminalEmulator(rows = 5, cols = 80)
 

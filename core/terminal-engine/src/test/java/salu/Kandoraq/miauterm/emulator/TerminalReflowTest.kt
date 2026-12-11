@@ -17,6 +17,16 @@ class TerminalReflowTest {
     private fun TerminalEmulator.screenText(): List<String> = buffer.screen.map { it.getText() }
 
     @Test
+    fun combiningMarksSurviveNarrowAndWideReflow() {
+        val e = TerminalEmulator(rows = 3, cols = 8)
+        e.feed("e\u0301abcdef")
+        e.resize(3, 4)
+        e.resize(3, 12)
+
+        assertEquals("e\u0301abcdef", e.buffer.screen[0].getText())
+    }
+
+    @Test
     fun wideningJoinsAWrappedLine() {
         val e = TerminalEmulator(rows = 4, cols = 10)
         e.feed("abcdefghijKLMNO")
