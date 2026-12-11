@@ -56,6 +56,8 @@ object DebianRuntime {
     private const val MAX_SOURCE_BYTES = 1024 * 1024
     private const val MAX_SOURCE_TOTAL_BYTES = 4 * 1024 * 1024
     private const val MAX_LEGACY_CONFIG_FILE_BYTES = 16 * 1024 * 1024
+    private const val PROMPT_HOOK_START = "# >>> Miauterm working directory hook >>>"
+    private const val PROMPT_HOOK_END = "# <<< Miauterm working directory hook <<<"
     private const val HOST_REFRESH_DEADLINE_MS = 60_000L
     private val pendingHostRefreshes = ConcurrentHashMap.newKeySet<String>()
     private const val VERSION = 19
@@ -376,12 +378,13 @@ object DebianRuntime {
                 "[ -n \"\${BASH_VERSION:-}\" ] || return\n" +
                 "case \$- in *i*) ;; *) return ;; esac\n" +
                 "PS1=\"\\[\\e[1;32m\\]\\u@\${MIAUTERM_HOSTNAME:-localhost}\\[\\e[0m\\] \\[\\e[34m\\]\\w\\[\\e[0m\\]\\$ \"\n" +
-                "__miauterm_report_cwd() { local p=\${PWD//%/%25}; p=\${p// /%20}; p=\${p//+/%2B}; p=\${p//#/%23}; printf '\\033]7;file://%s\\007' \"\$p\"; }\n" +
-                "if declare -p PROMPT_COMMAND >/dev/null 2>&1; then\n" +
-                "  case \";\${PROMPT_COMMAND[*]};\" in *\";__miauterm_report_cwd;\"*) ;; *) PROMPT_COMMAND+=('__miauterm_report_cwd') ;; esac\n" +
+                "__miauterm_report_cwd() { local p=\${PWD//%/%25}; p=\${p// /%20}; p=\${p//+/%2B}; p=\${p//#/%23}; p=\${p//\$'\\a'/%07}; p=\${p//\$'\\e'/%1B}; p=\${p//\$'\\r'/%0D}; p=\${p//\$'\\n'/%0A}; printf '\\033]7;file://%s\\007' \"\$p\"; }\n" +
+                "if [[ \"\$(declare -p PROMPT_COMMAND 2>/dev/null)\" == 'declare -a'* ]]; then\n" +
+                "  case \" \${PROMPT_COMMAND[*]} \" in *\" __miauterm_report_cwd \"*) ;; *) PROMPT_COMMAND+=('__miauterm_report_cwd') ;; esac\n" +
                 "else\n" +
-                "  PROMPT_COMMAND='__miauterm_report_cwd'\n" +
+                "  case \";\${PROMPT_COMMAND:-};\" in *\";__miauterm_report_cwd;\"*) ;; *) PROMPT_COMMAND=\"\${PROMPT_COMMAND:+\${PROMPT_COMMAND};}__miauterm_report_cwd\" ;; esac\n" +
                 "fi\n",
+
             420
         )
         val colorsProfile = File(profileDirectory, "99-miauterm-colors.sh")
@@ -395,6 +398,44 @@ object DebianRuntime {
                 "fi\n",
             420
         )
+    }
+
+    internal fun ensurePromptHookAfterUserRc(root: File, accountHome: File): Boolean = runCatching {
+        ElfLinkerPatcher.requireContained(root, accountHome)
+        check(accountHome.isDirectory && !ElfLinkerPatcher.isSymlink(accountHome)) {
+            "Debian account home is not a safe directory"
+        }
+        val bashrc = File(accountHome, ".bashrc")
+        ElfLinkerPatcher.requireContained(root, bashrc)
+        if (ElfLinkerPatcher.isSymlink(bashrc)) return false
+        val current = if (bashrc.isFile) String(readRegularFileNoFollow(bashrc), Charsets.UTF_8) else ""
+        val withoutManagedBlocks = removePromptHookBlocks(current) ?: return false
+        val block = "$PROMPT_HOOK_START\n" +
+            "[ -r /etc/profile.d/99-miauterm-prompt.sh ] && . /etc/profile.d/99-miauterm-prompt.sh\n" +
+            "$PROMPT_HOOK_END\n"
+        val updated = withoutManagedBlocks.trimEnd().let { existing ->
+            if (existing.isEmpty()) block else "$existing\n\n$block"
+        }
+        if (updated == current) return false
+        val mode = if (bashrc.isFile) {
+            runCatching { android.system.Os.stat(bashrc.absolutePath).st_mode and 0x1ff }.getOrDefault(420)
+        } else 420
+        FileInstaller.install(bashrc, updated, mode)
+    }.onFailure { error ->
+        Log.w(TAG, "Could not install the Bash working-directory hook", error)
+    }.getOrDefault(false)
+
+    private fun removePromptHookBlocks(contents: String): String? {
+        var remaining = contents
+        while (true) {
+            val start = remaining.indexOf(PROMPT_HOOK_START)
+            if (start < 0) return remaining
+            val end = remaining.indexOf(PROMPT_HOOK_END, start + PROMPT_HOOK_START.length)
+            if (end < 0) return null
+            var blockEnd = end + PROMPT_HOOK_END.length
+            if (blockEnd < remaining.length && remaining[blockEnd] == '\n') blockEnd++
+            remaining = remaining.removeRange(start, blockEnd)
+        }
     }
 
     private fun removeUnusedAndroidPlaceholders(rootHome: File) {
@@ -993,6 +1034,9 @@ object DebianRuntime {
         lastResolverSummary?.let { recordRuntimeEvent(context, it) }
         val root = rootfs.absolutePath
         val account = accountOverride ?: selectedAccount(context, rootfs)
+        if (account.shell.endsWith("/bash")) {
+            ensurePromptHookAfterUserRc(rootfs, File(rootfs, account.home.removePrefix("/")))
+        }
         val args = mutableListOf("--link2symlink", "--kill-on-exit", "--rootfs=$root")
         if (account.uid == 0) args += "--root-id" else args += "--change-id=${account.uid}:${account.gid}"
         args += "--pwd=${guestDirectory ?: account.home}"

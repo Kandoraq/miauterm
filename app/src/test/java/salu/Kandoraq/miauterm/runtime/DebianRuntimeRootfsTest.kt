@@ -86,6 +86,47 @@ class DebianRuntimeRootfsTest {
     }
 
     @Test
+    fun promptHookIsInstalledAfterUserRcAndRemainsIdempotent() {
+        val root = createValidRootfs()
+        try {
+            val home = File(root, "home/guest").apply { mkdirs() }
+            val bashrc = File(home, ".bashrc").apply { writeText("PROMPT_COMMAND='user_prompt'\n") }
+
+            assertTrue(DebianRuntime.ensurePromptHookAfterUserRc(root, home))
+            val firstInstall = bashrc.readText()
+            assertTrue(firstInstall.contains("PROMPT_COMMAND='user_prompt'"))
+            assertTrue(firstInstall.trimEnd().endsWith("# <<< Miauterm working directory hook <<<"))
+            assertFalse(DebianRuntime.ensurePromptHookAfterUserRc(root, home))
+            assertEquals(firstInstall, bashrc.readText())
+
+            bashrc.appendText("PROMPT_COMMAND='later_user_prompt'\n")
+            assertTrue(DebianRuntime.ensurePromptHookAfterUserRc(root, home))
+            val updated = bashrc.readText()
+            assertTrue(updated.indexOf("later_user_prompt") < updated.lastIndexOf("# >>> Miauterm working directory hook >>>"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun promptHookDoesNotFollowASymlinkedUserBashrc() {
+        val root = createValidRootfs()
+        val outside = kotlin.io.path.createTempFile("miauterm-bashrc", ".txt").toFile().apply {
+            writeText("PROMPT_COMMAND='outside'\n")
+        }
+        try {
+            val home = File(root, "home/guest").apply { mkdirs() }
+            java.nio.file.Files.createSymbolicLink(File(home, ".bashrc").toPath(), outside.toPath())
+
+            assertFalse(DebianRuntime.ensurePromptHookAfterUserRc(root, home))
+            assertEquals("PROMPT_COMMAND='outside'\n", outside.readText())
+        } finally {
+            root.deleteRecursively()
+            outside.delete()
+        }
+    }
+
+    @Test
     fun forcedResetDoesNotReuseAHealthyMatchingRootfs() {
         assertFalse(DebianRuntime.shouldReuseRootfs(force = true, rootfsWorks = true, versionMatches = true))
     }
