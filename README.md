@@ -96,7 +96,7 @@ If enabled in Settings, only the selected Download and Documents locations are s
 
 1. Download the signed APK that matches your device from the release page: ARM64 for most phones, ARMv7 for older 32-bit ARM devices, or x64 for x86_64 emulators and tablets. Install it.
 2. Open Miauterm and wait for Debian extraction to finish. Keep the app open during the first setup.
-3. The terminal opens a Debian shell when setup completes. Android notification permission controls Miauterm notifications; shared-folder permission is separate and optional.
+3. The terminal opens a Debian shell when setup completes. On Android 13 or newer, Miauterm asks for notification permission on first open. Shared-folder permission is separate and optional.
 4. To let Debian access Android Download or Documents, enable **Download and Documents access** in Settings and allow all files access on Android 11 or newer, or grant storage permission on Android 10. Start a new session to apply permission changes.
 
 Miauterm uses the selected Debian username when it exists in the rootfs. If the username field is empty, the session starts as Debian `root`. That account is virtual inside PRoot and has no Android root access.
@@ -146,7 +146,7 @@ This is a manual recovery path, not a supported distribution importer. The bundl
 
 Download the signed APK for your device from the [latest Miauterm release](https://github.com/Kandoraq/miauterm/releases/latest): ARM64, ARMv7, or x64. Each release groups its assets by filename prefix: `APK-` for the three signed installable APKs, `TXT-` for the install and ABI notes, and `SHA-` for the APK checksums. Debug APKs and ProGuard mapping files are not published as release assets. Open the latest release and install only the APK matching your device ABI.
 
-This version uses the new Android application ID `salu.Kandoraq.Miauterm`. It installs separately from earlier Miauterm releases; their private data is not migrated.
+Releases since 0.1.5 use the Android application ID `salu.Kandoraq.Miauterm`. That ID installs separately from 0.1.4 and older; their private data is not migrated.
 
 The [Releases page](https://github.com/Kandoraq/miauterm/releases) contains the current APKs and their checksums. Each `SHA-...apk.sha256` file names the matching `APK-...apk` file. The [Build APK workflow](https://github.com/Kandoraq/miauterm/actions/workflows/build-apk.yml) validates the Debian rootfs for all three architectures, builds each APK, and verifies every release package before publishing it. Use the Settings update check to receive a notification when GitHub has a newer release; it opens the release in your browser so the APK can be downloaded manually.
 
@@ -178,9 +178,9 @@ The app command service must be active for `miauterm-cmd` commands to reach Andr
 
 ## Build from source
 
-GitHub Actions runs unit tests, Android lint, and the three debug builds on every push to `main`. A manual workflow run with a release tag also builds and signs the three release APKs, verifies every package, and publishes APKs, a TXT install guide, and SHA-256 files in separate filename groups. The workflow uses Java 21, Gradle 9.9.3, Android Gradle plugin 9.5.3, Kotlin 2.5.0, Android SDK platform 37.2, NDK 26.1.10909125, and CMake 3.22.1.
+GitHub Actions runs unit tests, Android lint, and the three debug builds on every push to `main` and every pull request. A manual workflow run with a release tag also builds and signs the three release APKs, verifies every package, and publishes APKs, a TXT install guide, and SHA-256 files in separate filename groups. The workflow uses Java 21, Gradle 9.9.3, Android Gradle plugin 9.5.3, Kotlin 2.5.0, Android SDK platform 37.2, NDK 26.1.10909125, and CMake 3.22.1.
 
-The prebuilt PRoot binaries, Debian archives, and port mapping libraries are committed, so a normal build needs Java 21 and the Android SDK. To assemble a debug APK:
+The prebuilt PRoot binaries, Debian archives, and port mapping libraries are committed, so a normal build needs Java 21 plus the Android SDK, NDK 26.1.10909125, and CMake 3.22.1. To assemble a debug APK:
 
 ```sh
 ./gradlew :app:assembleArm64Debug   # ARM64
@@ -539,7 +539,7 @@ miauterm/
 └── THIRD_PARTY_NOTICES.md
 ```
 
-The `salu.Kandoraq.miauterm` source package and `core/terminal-engine` contain upstream-derived code alongside Miauterm changes. The package names do not imply that Miauterm authored the retained upstream components. The Android application ID is `salu.Kandoraq.Miauterm`; it differs from earlier Miauterm releases and installs as a separate app without migrating their private data.
+The `salu.Kandoraq.miauterm` source package and `core/terminal-engine` contain upstream-derived code alongside Miauterm changes. The package names do not imply that Miauterm authored the retained upstream components. The Android application ID is `salu.Kandoraq.Miauterm`; it installs separately from 0.1.4 and older without migrating their private data.
 
 ## Credits
 
