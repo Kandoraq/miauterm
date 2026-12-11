@@ -18,7 +18,7 @@
         android:id="@+id/sessionCursor"
         android:layout_width="2dp"
         android:layout_height="16dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginEnd="8dp"
         android:background="@color/miauterm_primary"
         android:visibility="invisible"
         tools:visibility="visible" />
@@ -37,7 +37,7 @@
             android:maxLines="1"
             tools:text="session 0"
             android:textColor="@color/miauterm_text_secondary"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:fontFamily="monospace" />
     </LinearLayout>
 

@@ -144,7 +144,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun showProotLogText(text: String) {
         val body = android.widget.TextView(this).apply {
             setTextColor(salu.Kandoraq.miauterm.view.Chrome.palette.text)
-            textSize = 11f
+            textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
             setPadding((18 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt(), (18 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt())
             this.text = text.ifBlank { getString(R.string.proot_log_empty) }
@@ -506,7 +506,7 @@ class SettingsActivity : AppCompatActivity() {
                     addView(android.widget.TextView(this@SettingsActivity).apply {
                         text = getString(R.string.about_version, version)
                         setTextColor(palette.textDim)
-                        textSize = 13f
+                        textSize = 12f
                         setPadding(0, (4 * density).toInt(), 0, 0)
                     })
                 })

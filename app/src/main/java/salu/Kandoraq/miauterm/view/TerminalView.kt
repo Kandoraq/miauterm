@@ -889,8 +889,8 @@ class TerminalView @JvmOverloads constructor(
         val d = resources.displayMetrics.density
         val p = Chrome.palette
 
-        val trackTop = 6 * d
-        val trackHeight = height - 12 * d
+        val trackTop = 8 * d
+        val trackHeight = height - 16 * d
         val thumbHeight = max(28 * d, trackHeight * rows / (historyLines + rows).toFloat())
         val progress = 1f - scrollOffset.coerceAtMost(historyLines).toFloat() / historyLines
         val thumbTop = trackTop + (trackHeight - thumbHeight) * progress
@@ -901,7 +901,7 @@ class TerminalView @JvmOverloads constructor(
         val pillWidth = 48 * d
         val pillHeight = 40 * d
         val pillRadius = 8 * d
-        jumpPillRect.set(width - pillWidth - 14 * d, height - pillHeight - 14 * d, width - 14 * d, height - 14 * d)
+        jumpPillRect.set(width - pillWidth - 14 * d, height - pillHeight - 16 * d, width - 16 * d, height - 16 * d)
 
         jumpPillPaint.color = if (jumpPillPressed) p.raisedHigh else p.raised
         canvas.drawRoundRect(jumpPillRect, pillRadius, pillRadius, jumpPillPaint)

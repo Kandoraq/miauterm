@@ -61,14 +61,12 @@
     <string name="pref_custom_hostname_summary" translatable="false">Used for the shell prompt and $HOSTNAME. Empty uses localhost.</string>
     <string name="pref_custom_hostname_dialog" translatable="false">Hostname</string>
     <string name="pref_custom_hostname_invalid" translatable="false">Use a valid hostname with letters, numbers, dots, or hyphens</string>
-    <string name="pref_reset_network_title" translatable="false">Reset DNS and hostname</string>
-    <string name="pref_reset_network_summary" translatable="false">Restore the default DNS servers and hostname</string>
     <string name="session_label">session %1$d</string>
     <string name="max_sessions_reached" translatable="false">Miauterm supports up to 8 sessions</string>
     <string name="close_session">Close session</string>
     <string name="settings_linux_system_fallback" translatable="false">Linux system</string>
     <string name="files_android_folder" translatable="false">android</string>
-    <string name="exit_confirm_title">Exit Session</string>
+    <string name="exit_confirm_title">Exit session</string>
     <string name="exit_confirm_message">Do you want to close this terminal session?</string>
 
     <!-- Search bar -->
@@ -95,10 +93,6 @@
     <string name="open_settings">Open settings</string>
 
     <!-- Updates -->
-    <string name="check_for_updates">GitHub Releases</string>
-    <string name="github_releases_title">Miauterm releases</string>
-    <string name="github_releases_private_message">This project is private. Sign in to GitHub in your browser to view releases and download the APK.</string>
-    <string name="github_releases_open">Open GitHub</string>
     <string name="update_available_title" translatable="false">Miauterm update available</string>
 
     <!-- Foreground service notification -->
@@ -107,8 +101,8 @@
     <string name="notif_sessions">Sessions: %1$d</string>
     <string name="notif_sessions_wake_lock">Sessions: %1$d (wake lock held)</string>
     <string name="notif_action_exit">Exit</string>
-    <string name="notif_action_acquire_wakelock">Acquire Wakelock</string>
-    <string name="notif_action_release_wakelock">Release Wakelock</string>
+    <string name="notif_action_acquire_wakelock">Acquire wakelock</string>
+    <string name="notif_action_release_wakelock">Release wakelock</string>
 
     <!-- Long command notifications -->
     <string name="notif_cmd_channel_name">Command notifications</string>
@@ -118,7 +112,6 @@
     <string name="notif_cmd_text">Took %1$s in session %2$d</string>
 
     <!-- Settings -->
-    <string name="pref_cat_appearance">Appearance &amp; Font</string>
     <string name="pref_font_title">Terminal Font</string>
     <string name="pref_font_size_title">Font Size</string>
     <string name="pref_session_tabs_title">Session tabs</string>
@@ -137,9 +130,6 @@
     <string name="pref_clipboard_summary">Allow Debian programs, including remote sessions, to write OSC 52 text to the Android clipboard. Off by default.</string>
 
     <string name="pref_cat_files">Files</string>
-
-    <string name="pref_user_isolation_title">Linux account behavior</string>
-    <string name="pref_user_isolation_summary">PRoot emulates Linux IDs; this does not securely isolate accounts from files owned by the app</string>
     <string name="pref_cat_debian">Linux system</string>
     <string name="pref_proot_diagnostics_title">PRoot diagnostics</string>
     <string name="pref_proot_diagnostics_summary">Save PRoot debug output for new terminal sessions</string>
@@ -247,7 +237,6 @@
     <string name="files_binary_edit_unavailable">Binary files cannot be edited here</string>
     <string name="files_saved">File saved</string>
     <string name="files_path_copied">Copied Debian path: %1$s</string>
-    <string name="debian_storage_error">Not enough storage space to complete this operation</string>
 
     <string name="pref_cat_updates_support" translatable="false">Updates &amp; Support</string>
     <string name="pref_bug_report_title">Send a bug report</string>
@@ -264,7 +253,6 @@
     <string name="font_jetbrains_default">JetBrains Mono Nerd Font (Default)</string>
     <string name="font_system_monospace">System Monospace</string>
     <string name="font_custom">Custom Font (~/.config/miauterm/font.ttf)</string>
-    <string name="theme_catppuccin_default">Catppuccin Mocha (Default)</string>
     <string name="threshold_15s">15 seconds</string>
     <string name="threshold_30s">30 seconds</string>
     <string name="threshold_1m">1 minute</string>

@@ -43,6 +43,27 @@ class DebianFilesActivity : AppCompatActivity() {
     private val fileExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "Miauterm-FileManager").apply { isDaemon = true }
     }
+    private var pendingOperations = 0
+
+    private fun <T> withRootfsRead(action: () -> T): T {
+        val access = salu.Kandoraq.miauterm.runtime.RootfsAccess
+        check(access.acquireShared(30_000)) { "Debian rootfs is busy" }
+        return try {
+            action()
+        } finally {
+            access.releaseShared()
+        }
+    }
+
+    private fun beginOperation() {
+        pendingOperations++
+        setLoading(true)
+    }
+
+    private fun finishOperation() {
+        pendingOperations = (pendingOperations - 1).coerceAtLeast(0)
+        setLoading(pendingOperations > 0)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,8 +129,10 @@ class DebianFilesActivity : AppCompatActivity() {
             }
         })
         savedInstanceState?.getString(STATE_CURRENT)?.let { relative ->
-            val restored = File(root, relative)
-            if (isInsideRoot(restored) && restored.isDirectory) current = restored
+            val normalized = File(relative).toPath().normalize().toString()
+            if (!File(relative).isAbsolute && normalized != ".." && !normalized.startsWith("..${File.separator}")) {
+                current = File(root, normalized)
+            }
         }
         showDirectory()
     }
@@ -126,7 +149,11 @@ class DebianFilesActivity : AppCompatActivity() {
 
     private fun goUp() {
         val directory = current ?: return
-        current = if (directory == root) null else directory.parentFile?.takeIf { isInsideRoot(it) }
+        current = if (directory == root) null else directory.parentFile?.takeIf {
+            val parent = it.absoluteFile.toPath().normalize()
+            val rootPath = root.absoluteFile.toPath().normalize()
+            parent == rootPath || parent.toString().startsWith(rootPath.toString() + File.separator)
+        }
         showDirectory()
     }
 
@@ -140,31 +167,40 @@ class DebianFilesActivity : AppCompatActivity() {
         if (directory == null) {
             pathView.text = getString(R.string.files_locations)
             summaryView.text = getString(R.string.files_locations_summary)
-            val entries = mutableListOf(
-                Entry(root, runCatching { Os.lstat(root.absolutePath).st_mode }.getOrDefault(OsConstants.S_IFDIR), shortcut = true)
-            )
-            val androidFolder = File(root, "root/android")
-            if (androidFolder.isDirectory && !salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.isSymlink(androidFolder)) {
-                entries += Entry(
-                    androidFolder,
-                    runCatching { Os.lstat(androidFolder.absolutePath).st_mode }.getOrDefault(OsConstants.S_IFDIR),
-                    shortcut = true,
-                    label = getString(R.string.files_android_folder)
-                )
+            setLoading(true)
+            fileExecutor.execute {
+                val entries = runCatching {
+                    withRootfsRead {
+                        mutableListOf(
+                            Entry(root, Os.lstat(root.absolutePath).st_mode, shortcut = true)
+                        ).apply {
+                            val androidFolder = File(root, "root/android")
+                            if (androidFolder.isDirectory && !salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.isSymlink(androidFolder)) {
+                                add(Entry(
+                                    androidFolder,
+                                    Os.lstat(androidFolder.absolutePath).st_mode,
+                                    shortcut = true,
+                                    label = getString(R.string.files_android_folder)
+                                ))
+                            }
+                        }
+                    }
+                }.getOrNull()
+                runOnUiThread {
+                    setLoading(false)
+                    if (isFinishing || isDestroyed || current != null) return@runOnUiThread
+                    adapter.submitList(entries.orEmpty())
+                    showEmptyState(if (entries == null) getString(R.string.files_list_error) else null)
+                }
             }
-            adapter.submitList(entries)
-            showEmptyState(null)
-            return
-        }
-        if (!isInsideRoot(directory)) {
-            current = null
-            showDirectory()
             return
         }
         setLoading(true)
         fileExecutor.execute {
             val children = try {
-                directory.listFiles()?.mapNotNull { file ->
+                withRootfsRead {
+                    check(isInsideRoot(directory) && !salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.isSymlink(directory) && directory.isDirectory)
+                    directory.listFiles()?.mapNotNull { file ->
                     runCatching {
                         Entry(
                             file,
@@ -173,7 +209,8 @@ class DebianFilesActivity : AppCompatActivity() {
                             modified = file.lastModified()
                         )
                     }.getOrNull()
-                }?.sortedWith(compareBy<Entry>({ !it.isDirectory }, { it.file.name.lowercase() }))
+                    }?.sortedWith(compareBy<Entry>({ !it.isDirectory }, { it.file.name.lowercase() }))
+                }
             } catch (_: Exception) {
                 null
             }
@@ -196,8 +233,9 @@ class DebianFilesActivity : AppCompatActivity() {
     }
 
     private fun setLoading(loading: Boolean) {
-        loadingView.visibility = if (loading) View.VISIBLE else View.GONE
-        filesList.alpha = if (loading) 0.4f else 1f
+        val visible = loading || pendingOperations > 0
+        loadingView.visibility = if (visible) View.VISIBLE else View.GONE
+        filesList.alpha = if (visible) 0.4f else 1f
     }
 
     private fun showEmptyState(message: String?) {
@@ -238,7 +276,7 @@ class DebianFilesActivity : AppCompatActivity() {
         }
         labels += getString(R.string.files_copy_path)
         actions += { copyPath(entry.file) }
-        if (!entry.shortcut && entry.file != root && canModifyParent(entry.file)) {
+        if (!entry.shortcut && entry.file != root) {
             labels += getString(R.string.files_rename)
             actions += { renameEntry(entry.file) }
             labels += getString(R.string.files_delete)
@@ -254,25 +292,24 @@ class DebianFilesActivity : AppCompatActivity() {
 
     private fun createEntry(isDirectory: Boolean) {
         val directory = current ?: return
-        if (!isWritableDirectory(directory)) {
-            showMessage(getString(R.string.files_read_only_folder))
-            return
-        }
         promptForName(
             title = getString(if (isDirectory) R.string.files_new_folder else R.string.files_new_file),
             initial = ""
         ) { name ->
             val target = File(directory, name)
+            beginOperation()
             fileExecutor.execute {
-                val error = when {
+                val error = runCatching { withRootfsRead { when {
+                    !isInsideRoot(directory) || !isWritableDirectory(directory) -> getString(R.string.files_read_only_folder)
                     !isInsideRoot(target) || target.exists() -> getString(R.string.files_name_exists)
                     else -> {
                         val result = runCatching { if (isDirectory) target.mkdir() else target.createNewFile() }
                         if (!result.getOrDefault(false)) result.exceptionOrNull()?.message ?: getString(R.string.files_operation_failed)
                         else null
                     }
-                }
+                } } }.getOrElse { it.message ?: getString(R.string.files_operation_failed) }
                 runOnUiThread {
+                    finishOperation()
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     if (error == null) showDirectory() else showMessage(error)
                 }
@@ -283,16 +320,20 @@ class DebianFilesActivity : AppCompatActivity() {
 
     private fun renameEntry(file: File) {
         val parent = file.parentFile ?: return
-        if (!isInsideRoot(parent) || !canModifyParent(file)) return
         promptForName(getString(R.string.files_rename), file.name) { name ->
             val destination = File(parent, name)
+            beginOperation()
             fileExecutor.execute {
-                val error = when {
-                    !isInsideRoot(parent) || destination.exists() -> getString(R.string.files_name_exists)
-                    !file.renameTo(destination) -> getString(R.string.files_operation_failed)
-                    else -> null
-                }
+                val error = runCatching { withRootfsRead {
+                    when {
+                        !isInsideRoot(parent) || !isWritableDirectory(parent) -> getString(R.string.files_read_only_folder)
+                        destination.exists() -> getString(R.string.files_name_exists)
+                        !file.renameTo(destination) -> getString(R.string.files_operation_failed)
+                        else -> null
+                    }
+                } }.getOrElse { it.message ?: getString(R.string.files_operation_failed) }
                 runOnUiThread {
+                    finishOperation()
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     if (error == null) showDirectory() else showMessage(error)
                 }
@@ -303,16 +344,20 @@ class DebianFilesActivity : AppCompatActivity() {
 
     private fun deleteEntry(file: File) {
         val parent = file.parentFile ?: return
-        if (file == root || !isInsideRoot(parent) || !canModifyParent(file)) return
+        if (file == root) return
         val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.files_delete)
             .setMessage(getString(R.string.files_delete_confirm, file.name))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.files_delete) { _, _ ->
-
+                beginOperation()
                 fileExecutor.execute {
-                    val deleted = salu.Kandoraq.miauterm.runtime.SafeDelete.deleteRecursively(file)
+                    val deleted = runCatching { withRootfsRead {
+                        isInsideRoot(parent) && isWritableDirectory(parent) &&
+                            salu.Kandoraq.miauterm.runtime.SafeDelete.deleteRecursively(file)
+                    } }.getOrDefault(false)
                     runOnUiThread {
+                        finishOperation()
                         if (!isFinishing && !isDestroyed) {
                             if (deleted) showDirectory()
                             else showMessage(getString(R.string.files_operation_failed))
@@ -325,32 +370,31 @@ class DebianFilesActivity : AppCompatActivity() {
     }
 
     private fun editFile(file: File, mode: Int) {
-        runCatching {
-            require(isInsideRoot(file) && file.isFile) { getString(R.string.files_unavailable) }
-            require(mode and 0x92 != 0) { getString(R.string.files_read_only_folder) }
-            setLoading(true)
-            fileExecutor.execute {
-                val result = runCatching {
-                    require(file.length() <= EDIT_LIMIT) { getString(R.string.files_edit_too_large) }
-                    require(file.canWrite()) { getString(R.string.files_read_only_folder) }
-                    val bytes = file.readBytes()
-                    if (bytes.any { it == 0.toByte() }) null else bytes.toString(Charsets.UTF_8)
+        beginOperation()
+        fileExecutor.execute {
+            val result = runCatching { withRootfsRead {
+                require(isInsideRoot(file) && !salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.isSymlink(file) && file.isFile) {
+                    getString(R.string.files_unavailable)
                 }
-                runOnUiThread {
-                    setLoading(false)
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    result.onSuccess { initial ->
-                        if (initial == null) {
-                            showMessage(getString(R.string.files_binary_edit_unavailable))
-                        } else {
-                            showEditorDialog(file, mode, initial)
-                        }
-                    }.onFailure { error ->
-                        showMessage(error.message ?: getString(R.string.files_unavailable))
+                require(mode and 0x92 != 0 && file.canWrite()) { getString(R.string.files_read_only_folder) }
+                require(file.length() <= EDIT_LIMIT) { getString(R.string.files_edit_too_large) }
+                val bytes = file.readBytes()
+                if (bytes.any { it == 0.toByte() }) null else bytes.toString(Charsets.UTF_8)
+            } }
+            runOnUiThread {
+                finishOperation()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { initial ->
+                    if (initial == null) {
+                        showMessage(getString(R.string.files_binary_edit_unavailable))
+                    } else {
+                        showEditorDialog(file, mode, initial)
                     }
+                }.onFailure { error ->
+                    showMessage(error.message ?: getString(R.string.files_unavailable))
                 }
             }
-        }.onFailure { showMessage(it.message ?: getString(R.string.files_unavailable)) }
+        }
     }
 
     private fun showEditorDialog(file: File, mode: Int, initial: String) {
@@ -376,12 +420,14 @@ class DebianFilesActivity : AppCompatActivity() {
                 if (value.toByteArray(Charsets.UTF_8).size > EDIT_LIMIT) {
                     editor.error = getString(R.string.files_edit_too_large)
                 } else {
+                    beginOperation()
                     fileExecutor.execute {
-                        val saved = runCatching {
-                            require(isInsideRoot(file) && mode and 0x92 != 0 && file.canWrite())
+                        val saved = runCatching { withRootfsRead {
+                            require(isInsideRoot(file) && !salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.isSymlink(file) && mode and 0x92 != 0 && file.canWrite())
                             file.writeText(value, Charsets.UTF_8)
-                        }
+                        } }
                         runOnUiThread {
+                            finishOperation()
                             if (isFinishing || isDestroyed) return@runOnUiThread
                             saved.onSuccess {
                                 dialog.dismiss()
@@ -433,8 +479,6 @@ class DebianFilesActivity : AppCompatActivity() {
         return runCatching { Os.stat(directory.absolutePath).st_mode and 0x92 != 0 }.getOrDefault(false)
     }
 
-    private fun canModifyParent(file: File): Boolean = file.parentFile?.let(::isWritableDirectory) == true
-
     private fun copyPath(file: File) {
         val path = if (file == root) "/" else "/${file.relativeTo(root).path}"
         val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
@@ -447,31 +491,29 @@ class DebianFilesActivity : AppCompatActivity() {
     }
 
     private fun showPreview(file: File) {
-        runCatching {
-            require(isInsideRoot(file) && file.isFile)
-            setLoading(true)
-            fileExecutor.execute {
-                val result = runCatching {
-                    require(file.length() <= PREVIEW_LIMIT) { getString(R.string.files_preview_too_large) }
-                    val bytes = file.readBytes()
-                    if (bytes.any { it == 0.toByte() }) null else bytes.toString(Charsets.UTF_8)
+        beginOperation()
+        fileExecutor.execute {
+            val result = runCatching { withRootfsRead {
+                require(!salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.isSymlink(file) && isInsideRoot(file) && file.isFile) {
+                    getString(R.string.files_unavailable)
                 }
-                runOnUiThread {
-                    setLoading(false)
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    result.onSuccess { text ->
-                        if (text == null) {
-                            showMessage(getString(R.string.files_binary_preview))
-                        } else {
-                            showPreviewDialog(file, text)
-                        }
-                    }.onFailure { error ->
-                        showMessage(error.message ?: getString(R.string.files_unavailable))
+                require(file.length() <= PREVIEW_LIMIT) { getString(R.string.files_preview_too_large) }
+                val bytes = file.readBytes()
+                if (bytes.any { it == 0.toByte() }) null else bytes.toString(Charsets.UTF_8)
+            } }
+            runOnUiThread {
+                finishOperation()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { text ->
+                    if (text == null) {
+                        showMessage(getString(R.string.files_binary_preview))
+                    } else {
+                        showPreviewDialog(file, text)
                     }
+                }.onFailure { error ->
+                    showMessage(error.message ?: getString(R.string.files_unavailable))
                 }
             }
-        }.onFailure { error ->
-            showMessage(error.message ?: getString(R.string.files_unavailable))
         }
     }
 
