@@ -14,6 +14,9 @@ import androidx.appcompat.app.AppCompatActivity
 import salu.Kandoraq.miauterm.BootstrapDialog
 import salu.Kandoraq.Miauterm.R
 import salu.Kandoraq.miauterm.emulator.TerminalColor
+import salu.Kandoraq.miauterm.session.SessionAdapter
+import salu.Kandoraq.miauterm.session.SessionManager
+import salu.Kandoraq.miauterm.session.TerminalSession
 import salu.Kandoraq.Miauterm.databinding.ActivityMainBinding
 import salu.Kandoraq.Miauterm.databinding.ItemDebianFileBinding
 import salu.Kandoraq.Miauterm.databinding.ItemSessionBinding
@@ -164,6 +167,19 @@ class TerminalInterfaceTest {
 
         assertNotNull(binding.sessionLabelText)
         assertNotNull(binding.btnSessionClose)
+    }
+
+    @Test
+    fun sideMenuCloseControlHasNoOpaqueSquareBackground() {
+        val manager = SessionManager(activity)
+        manager.sessions += TerminalSession(activity.applicationContext, sessionName = "session 1")
+        val adapter = SessionAdapter(manager, {}, {}, {})
+        val parent = android.widget.FrameLayout(activity)
+        val holder = adapter.onCreateViewHolder(parent, 0)
+
+        adapter.onBindViewHolder(holder, 0)
+
+        assertEquals(null, holder.binding.btnSessionClose.background)
     }
 
     @Test
