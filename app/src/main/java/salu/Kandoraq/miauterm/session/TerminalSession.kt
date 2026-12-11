@@ -121,6 +121,7 @@ class TerminalSession(
             val guestPath = path.trimStart('/').ifEmpty { "." }
             val candidate = File(root, guestPath)
             return runCatching {
+                if (salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.isSymlink(candidate)) return false
                 salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.requireContained(root, candidate)
                 candidate.isDirectory
             }.getOrDefault(false)
