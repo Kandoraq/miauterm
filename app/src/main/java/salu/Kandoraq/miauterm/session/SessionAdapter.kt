@@ -41,7 +41,7 @@ class SessionAdapter(
         }
         binding.btnSessionClose.isFocusable = true
         binding.btnSessionClose.isClickable = true
-        binding.btnSessionClose.background = Chrome.flatPressable(p.bg, p.raisedHigh)
+        binding.btnSessionClose.background = null
         binding.sessionCursor.visibility = if (isActive) View.VISIBLE else View.INVISIBLE
         binding.sessionCursor.setBackgroundColor(p.accent)
         binding.sessionLabelText.setTextColor(if (isActive) p.text else p.textDim)

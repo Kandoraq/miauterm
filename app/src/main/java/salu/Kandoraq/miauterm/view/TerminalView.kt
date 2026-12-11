@@ -189,12 +189,13 @@ class TerminalView @JvmOverloads constructor(
         if (!emulator.lock.tryLock()) return
         try {
             val buffer = emulator.buffer
-            val lines = ArrayList<String>()
-            for (r in 0 until rows) {
-                val line = buffer.getVisibleRow(r, scrollOffset).getText()
+            val firstRow = (rows - 5).coerceAtLeast(0)
+            val lines = ArrayList<String>(5)
+            for (row in firstRow until rows) {
+                val line = buffer.getVisibleRow(row, scrollOffset).getText()
                 if (line.isNotEmpty()) lines.add(line)
             }
-            accessibilityText = lines.takeLast(5).joinToString("\n")
+            accessibilityText = lines.joinToString("\n")
         } finally {
             emulator.lock.unlock()
         }

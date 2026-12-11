@@ -19,6 +19,8 @@ import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 object DebianRuntime {
     private const val TAG = "DebianRuntime"
@@ -40,8 +42,13 @@ object DebianRuntime {
     private val hostRefreshExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "Miauterm-HostRefresh").apply { isDaemon = true }
     }
+    private val repositoryDnsExecutor = Executors.newFixedThreadPool(2) { task ->
+        Thread(task, "Miauterm-RepositoryDns").apply { isDaemon = true }
+    }
     private const val MAX_REPOSITORY_HOSTS = 64
+    private const val MAX_SOURCE_FILES = 128
     private const val MAX_SOURCE_BYTES = 1024 * 1024
+    private const val MAX_SOURCE_TOTAL_BYTES = 4 * 1024 * 1024
     private const val HOST_REFRESH_DEADLINE_MS = 60_000L
     private val pendingHostRefreshes = ConcurrentHashMap.newKeySet<String>()
     private const val VERSION = 19
@@ -369,7 +376,7 @@ object DebianRuntime {
                 "[ -n \"\${BASH_VERSION:-}\" ] || return\n" +
                 "case \$- in *i*) ;; *) return ;; esac\n" +
                 "PS1=\"\\[\\e[1;32m\\]\\u@\${MIAUTERM_HOSTNAME:-localhost}\\[\\e[0m\\] \\[\\e[34m\\]\\w\\[\\e[0m\\]\\$ \"\n" +
-                "__miauterm_report_cwd() { printf '\\033]7;%s\\007' \"\$PWD\"; }\n" +
+                "__miauterm_report_cwd() { local p=\${PWD//%/%25}; p=\${p// /%20}; p=\${p//+/%2B}; p=\${p//#/%23}; printf '\\033]7;file://%s\\007' \"\$p\"; }\n" +
                 "if declare -p PROMPT_COMMAND >/dev/null 2>&1; then\n" +
                 "  case \";\${PROMPT_COMMAND[*]};\" in *\";__miauterm_report_cwd;\"*) ;; *) PROMPT_COMMAND+=('__miauterm_report_cwd') ;; esac\n" +
                 "else\n" +
@@ -983,9 +990,18 @@ object DebianRuntime {
         if (!pendingResolverUpdates.add(key)) return
         networkMaintenance.execute {
             try {
-                val dnsServers = networkDnsServers(context)
-                val customDns = customDnsServers(context)
-                updateResolvConf(root, dnsServers, customDns)
+                if (!RootfsAccess.acquireShared(30_000)) {
+                    throw IllegalStateException("Debian rootfs is busy")
+                }
+                val dnsServers: List<String>
+                val customDns: List<String>
+                try {
+                    dnsServers = networkDnsServers(context)
+                    customDns = customDnsServers(context)
+                    updateResolvConf(root, dnsServers, customDns)
+                } finally {
+                    RootfsAccess.releaseShared()
+                }
                 val source = when {
                     customDns.isNotEmpty() -> "custom DNS"
                     dnsServers.isEmpty() -> "fallback DNS"
@@ -1008,7 +1024,14 @@ object DebianRuntime {
         if (!pendingHostRefreshes.add(key)) return
         hostRefreshExecutor.execute {
             try {
-                val mappings = refreshRepositoryHosts(root)
+                if (!RootfsAccess.acquireShared(30_000)) {
+                    throw IllegalStateException("Debian rootfs is busy")
+                }
+                val mappings = try {
+                    refreshRepositoryHosts(root)
+                } finally {
+                    RootfsAccess.releaseShared()
+                }
                 recordRuntimeEvent(
                     context,
                     "Debian apt repository host mappings: ${mappings.joinToString { "${it.second}=${it.first}" }.ifEmpty { "none resolved" }}"
@@ -1024,37 +1047,26 @@ object DebianRuntime {
 
     internal fun refreshRepositoryHosts(root: File): List<Pair<String, String>> {
         val apt = File(root, "etc/apt")
-        val sourceFiles = buildList {
-            add(File(apt, "sources.list").takeIf { it.isFile })
-            File(apt, "sources.list.d").listFiles()
-                ?.filter { it.isFile && (it.extension == "list" || it.extension == "sources") }
-                ?.forEach(::add)
-        }.filterNotNull()
-        val urlPattern = Regex("https?://[^\\s,]+", RegexOption.IGNORE_CASE)
-        val hosts = sourceFiles.asSequence()
-            .flatMap { file ->
-                if (runCatching { file.length() }.getOrDefault(0L) > MAX_SOURCE_BYTES) {
-                    emptySequence()
-                } else {
-                    runCatching { file.readLines() }.getOrDefault(emptyList()).asSequence()
-                }
-            }
-            .filterNot { it.trimStart().startsWith('#') }
-            .flatMap { line -> urlPattern.findAll(line).map { it.value.trimEnd('.', ';') } }
-            .mapNotNull { url -> runCatching { URI(url).host?.lowercase() }.getOrNull() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(MAX_REPOSITORY_HOSTS)
-            .toList()
-
+        val hosts = collectRepositoryHosts(root)
         val deadline = System.currentTimeMillis() + HOST_REFRESH_DEADLINE_MS
-        val mappings = hosts.asSequence()
-            .takeWhile { System.currentTimeMillis() < deadline }
-            .flatMap { host ->
-                resolveRepositoryHost(host).map { (it.hostAddress ?: it.toString()) to host }
+        val mappings = LinkedHashSet<Pair<String, String>>()
+        for (host in hosts) {
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0) break
+            val lookup = repositoryDnsExecutor.submit<List<InetAddress>> { resolveRepositoryHost(host) }
+            val addresses = try {
+                lookup.get(remaining, TimeUnit.MILLISECONDS)
+            } catch (_: TimeoutException) {
+                lookup.cancel(true)
+                break
+            } catch (_: Exception) {
+                lookup.cancel(true)
+                emptyList()
             }
-            .distinct()
-            .toList()
+            addresses.forEach { address ->
+                mappings.add((address.hostAddress ?: address.toString()) to host)
+            }
+        }
         val hostsFile = File(root, "etc/hosts")
         ElfLinkerPatcher.requireContained(root, hostsFile)
         check(!ElfLinkerPatcher.isSymlink(hostsFile)) {
@@ -1077,7 +1089,69 @@ object DebianRuntime {
         }
         val updated = if (preserved.isEmpty()) "$managed\n" else "$preserved\n$managed\n"
         if (updated != current) FileInstaller.install(hostsFile, updated, 420)
-        return mappings
+        return mappings.toList()
+    }
+
+    internal fun collectRepositoryHosts(root: File): List<String> {
+        val apt = File(root, "etc/apt")
+        if (!apt.isDirectory || ElfLinkerPatcher.isSymlink(apt)) return emptyList()
+        ElfLinkerPatcher.requireContained(root, apt)
+        val sourcesDirectory = File(apt, "sources.list.d")
+        val candidates = buildList {
+            add(File(apt, "sources.list").takeIf { it.isFile })
+            if (sourcesDirectory.isDirectory && !ElfLinkerPatcher.isSymlink(sourcesDirectory)) {
+                ElfLinkerPatcher.requireContained(root, sourcesDirectory)
+                sourcesDirectory.listFiles()
+                    ?.filter { it.isFile && (it.extension == "list" || it.extension == "sources") }
+                    ?.sortedBy { it.name }
+                    ?.forEach(::add)
+            }
+        }.filterNotNull().take(MAX_SOURCE_FILES)
+        val urlPattern = Regex("https?://[^\\s,]+", RegexOption.IGNORE_CASE)
+        val hosts = LinkedHashSet<String>()
+        var totalBytes = 0
+        for (file in candidates) {
+            if (hosts.size >= MAX_REPOSITORY_HOSTS || totalBytes >= MAX_SOURCE_TOTAL_BYTES) break
+            if (ElfLinkerPatcher.isSymlink(file)) continue
+            try {
+                ElfLinkerPatcher.requireContained(root, file)
+            } catch (_: Exception) {
+                continue
+            }
+            val remaining = minOf(MAX_SOURCE_BYTES, MAX_SOURCE_TOTAL_BYTES - totalBytes)
+            val fileBytes = runCatching { file.length() }.getOrDefault(remaining.toLong())
+            if (fileBytes > remaining) {
+                totalBytes = MAX_SOURCE_TOTAL_BYTES
+                break
+            }
+            totalBytes += fileBytes.toInt()
+            val contents = runCatching { readUtf8Bounded(file, remaining) }.getOrNull() ?: continue
+            contents.lineSequence()
+                .filterNot { it.trimStart().startsWith('#') }
+                .flatMap { line -> urlPattern.findAll(line).map { it.value.trimEnd('.', ';') } }
+                .mapNotNull { url -> runCatching { URI(url).host?.lowercase() }.getOrNull() }
+                .filter { it.isNotBlank() }
+                .forEach { host ->
+                    if (hosts.size < MAX_REPOSITORY_HOSTS) hosts.add(host)
+                }
+        }
+        return hosts.toList()
+    }
+
+    private fun readUtf8Bounded(file: File, limit: Int): String {
+        val output = java.io.ByteArrayOutputStream(minOf(limit, 8192))
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer, 0, minOf(buffer.size, limit - total + 1))
+                if (count < 0) break
+                total += count
+                check(total <= limit) { "Debian apt source exceeds the read limit" }
+                output.write(buffer, 0, count)
+            }
+        }
+        return output.toString(Charsets.UTF_8.name())
     }
 
     private fun resolveRepositoryHost(host: String): List<InetAddress> {

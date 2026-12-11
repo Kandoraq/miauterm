@@ -1,6 +1,7 @@
 package salu.Kandoraq.miauterm.session
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Modifier
@@ -9,6 +10,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.RejectedExecutionException
+import java.nio.file.Files
+import java.io.File
 
 class TerminalSessionTest {
 
@@ -39,6 +42,20 @@ class TerminalSessionTest {
             isAccessible = true
             set(session, value)
         }
+    }
+
+    @Test
+    fun invalidOrEscapingRestoreDirectoryFallsBackToAccountHome() {
+        val session = allocateWithoutConstructor()
+        val root = Files.createTempDirectory("miauterm-guest-path").toFile()
+        val home = File(root, "home/user").apply { mkdirs() }
+        val outside = Files.createTempDirectory("miauterm-outside").toFile()
+        Files.createSymbolicLink(File(root, "escape").toPath(), outside.toPath())
+
+        assertEquals("/home/user", session.checkedGuestDirectory(root, "/does-not-exist", "/home/user"))
+        assertEquals("/home/user", session.checkedGuestDirectory(root, "/escape", "/home/user"))
+        assertEquals("/home/user", session.checkedGuestDirectory(root, "/home/user", "/home/user"))
+        assertTrue(home.isDirectory)
     }
 
     @Test

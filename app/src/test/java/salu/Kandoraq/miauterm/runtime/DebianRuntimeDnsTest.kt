@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.net.InetAddress
+import android.system.Os
 
 class DebianRuntimeDnsTest {
     @get:Rule
@@ -63,6 +64,31 @@ class DebianRuntimeDnsTest {
         assertTrue(DebianRuntime.updateResolvConf(root, emptyList()))
         assertTrue(resolvConf.readText().contains("nameserver 1.1.1.1\n"))
         assertTrue(resolvConf.readText().contains("nameserver 8.8.8.8\n"))
+    }
+
+    @Test
+    fun repositoryHostCollectionSkipsSymlinksAndCapsDiscoveredHosts() {
+        val root = temporaryFolder.newFolder("debian")
+        val apt = File(root, "etc/apt").apply { mkdirs() }
+        val sources = File(apt, "sources.list.d").apply { mkdirs() }
+        File(apt, "sources.list").writeText("deb https://valid.example/debian stable main\n")
+        val outside = temporaryFolder.newFile("outside.list").apply {
+            writeText("deb https://outside.example/debian stable main\n")
+        }
+        File(sources, "00-outside.list").apply {
+            if (!runCatching { Os.symlink(outside.absolutePath, absolutePath) }.isSuccess) throw AssertionError("Could not create symlink fixture")
+        }
+        repeat(70) { index ->
+            File(sources, "%03d.list".format(index)).writeText(
+                "deb https://repo$index.example/debian stable main\n"
+            )
+        }
+
+        val hosts = DebianRuntime.collectRepositoryHosts(root)
+
+        assertEquals(64, hosts.size)
+        assertTrue("valid.example" in hosts)
+        assertFalse("outside.example" in hosts)
     }
 
     @Test

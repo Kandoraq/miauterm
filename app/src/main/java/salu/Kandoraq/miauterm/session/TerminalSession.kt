@@ -116,6 +116,18 @@ class TerminalSession(
         return "/" + parts.joinToString("/")
     }
 
+    internal fun checkedGuestDirectory(root: File, requested: String, fallback: String): String {
+        fun valid(path: String): Boolean {
+            val guestPath = path.trimStart('/').ifEmpty { "." }
+            val candidate = File(root, guestPath)
+            return runCatching {
+                salu.Kandoraq.miauterm.runtime.ElfLinkerPatcher.requireContained(root, candidate)
+                candidate.isDirectory
+            }.getOrDefault(false)
+        }
+        return requested.takeIf(::valid) ?: fallback
+    }
+
     fun transcript(): String = emulator.lock.withLock {
         SessionStore.trimOutput(emulator.buffer.transcript(SessionStore.MAX_LINES))
     }
@@ -130,6 +142,10 @@ class TerminalSession(
             val args: Array<String>
             val ptyEnv: Array<String>
             val cwd: File
+            if (!RootfsAccess.acquireShared(600_000)) {
+                throw IllegalStateException("Another Debian operation is in progress; try again in a moment")
+            }
+            sharedAccessHeld.set(true)
             if (failsafeMode) {
                 accountName = "shell"
                 shell = if (File("/system/bin/sh").canExecute()) "/system/bin/sh" else "/bin/sh"
@@ -140,10 +156,6 @@ class TerminalSession(
                 DebianRuntime.recordRuntimeEvent(context, "Failsafe session requested; home=${home.absolutePath}")
             } else {
                 val root = Environment.getMiautermRoot(context)
-                if (!RootfsAccess.acquireShared(600_000)) {
-                    throw IllegalStateException("Another Debian operation is in progress; try again in a moment")
-                }
-                sharedAccessHeld.set(true)
                 val shellPath = DebianRuntime.shellPathForSession(root)
                 val account = requestedAccountName?.let { DebianRuntime.accountByName(root, it) }
                     ?: if (requestedAccountName == null) DebianRuntime.selectedAccount(context, root)
@@ -195,7 +207,8 @@ class TerminalSession(
                     throw IllegalStateException(detail)
                 }
 
-                val requestedDirectory = normalizeGuestDirectory(startDirectory, account.home)
+                val normalizedDirectory = normalizeGuestDirectory(startDirectory, account.home)
+                val requestedDirectory = checkedGuestDirectory(root, normalizedDirectory, account.home)
                 val selectedHome = account.home.trimEnd('/').ifEmpty { "/" }
                 val otherAccountHomes = DebianRuntime.accounts(root)
                     .asSequence()
