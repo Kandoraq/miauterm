@@ -50,16 +50,30 @@ class SettingsActivity : AppCompatActivity() {
     internal val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { confirmRestore(it) }
     }
+    private var pendingNotificationPreference: String? = null
     internal val notificationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {}
+    ) { granted ->
+        val key = pendingNotificationPreference ?: return@registerForActivityResult
+        pendingNotificationPreference = null
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+            .edit().putBoolean(key, granted).apply()
+        val fragment = supportFragmentManager.findFragmentById(R.id.settings_container) as? SettingsFragment
+        fragment?.findPreference<androidx.preference.SwitchPreferenceCompat>(key)?.isChecked = granted
+        if (!granted && !shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
+            showUpdateNotificationSettings()
+        } else if (!granted) {
+            android.widget.Toast.makeText(this, R.string.notification_permission_denied, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
-    internal fun requestNotificationPermissionIfNeeded() {
-        if (android.os.Build.VERSION.SDK_INT < 33) return
-        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+    internal fun requestNotificationPermissionIfNeeded(preferenceKey: String): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) return
+        ) return true
+        pendingNotificationPreference = preferenceKey
         notificationPermissionRequest.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        return false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -838,7 +852,8 @@ class SettingsActivity : AppCompatActivity() {
             listOf("notify_long_commands", "notify_servers").forEach { key ->
                 findPreference<SwitchPreferenceCompat>(key)?.setOnPreferenceChangeListener { _, newValue ->
                     if (newValue == true) {
-                        (activity as? SettingsActivity)?.requestNotificationPermissionIfNeeded()
+                        val settings = activity as? SettingsActivity
+                        if (settings != null && !settings.requestNotificationPermissionIfNeeded(key)) return@setOnPreferenceChangeListener false
                     }
                     true
                 }

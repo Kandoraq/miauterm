@@ -248,6 +248,20 @@ object DebianBackup {
                 }
                 var written = 0L
                 var created = 0L
+                val createdDirectories = HashSet<String>()
+                fun registerParents(relativePath: String) {
+                    val parents = ArrayDeque<String>()
+                    var parent = File(relativePath).parent
+                    while (parent != null) {
+                        parents.addFirst(parent)
+                        parent = File(parent).parent
+                    }
+                    for (directory in parents) {
+                        if (createdDirectories.add(directory)) {
+                            require(created + createdDirectories.size <= MAX_ENTRIES) { "Backup creates too many filesystem entries" }
+                        }
+                    }
+                }
                 val zipEntries = zip.entries()
                 while (zipEntries.hasMoreElements()) {
                     val item = zipEntries.nextElement()
@@ -257,10 +271,14 @@ object DebianBackup {
                     val path = safePath(item.name.removePrefix(ROOT_PREFIX).trimEnd('/'))
                     val meta = metadata[path] ?: error("Backup metadata is incomplete")
                     val target = File(staging, path)
+                    registerParents(path)
                     when (meta.getString("type")) {
-                        "directory" -> target.mkdirs()
+                        "directory" -> {
+                            if (createdDirectories.add(path)) require(created + createdDirectories.size <= MAX_ENTRIES) { "Backup creates too many filesystem entries" }
+                            check(target.isDirectory || target.mkdirs()) { "Could not create backup directory: $path" }
+                        }
                         "file" -> {
-                            target.parentFile?.mkdirs()
+                            check(target.parentFile?.isDirectory == true || target.parentFile?.mkdirs() == true) { "Could not create parent for restored file: $path" }
                             val digest = java.security.MessageDigest.getInstance("SHA-256")
                             var fileSize = 0L
                             zip.getInputStream(item).use { source ->
@@ -291,8 +309,9 @@ object DebianBackup {
                 }
                 for ((path, meta) in metadata) {
                     if (meta.getString("type") == "symlink") {
+                        registerParents(path)
                         val target = File(staging, path)
-                        target.parentFile?.mkdirs()
+                        check(target.parentFile?.isDirectory == true || target.parentFile?.mkdirs() == true) { "Could not create parent for restored link: $path" }
                         val link = safeSymlinkTarget(path, meta.getString("target"))
                         Os.symlink(link, target.absolutePath)
                     }

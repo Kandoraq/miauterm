@@ -77,7 +77,7 @@ object DebianRuntime {
         val root = Environment.getMiautermRoot(context)
         return runCatching {
             readVersionMarker(root) == expectedVersionMarker().trim() &&
-                File(root, "root").isDirectory && systemName(root) != null && shellPath(root) != null &&
+                File(root, "root").isDirectory && systemName(root) != null && shellPathWithoutRepair(root) != null &&
                 hasDebianUsrMergeLinks(root) &&
                 invalidEssentialCommand(root) == null &&
                 MiautermCommandInstaller.isInstalled(root) &&
@@ -164,10 +164,7 @@ object DebianRuntime {
                 }
             }
             if (!force && root.exists() && (restorePrevious.isDirectory || previous.isDirectory)) {
-                val currentWorks = runCatching {
-                    verifyRootfs(root)
-                    verifyProotStartsBash(context, root)
-                }.isSuccess
+                val currentWorks = existingRootfsUsable(context, root)
                 if (!currentWorks) {
                     val backup = listOf(restorePrevious, previous).firstOrNull { it.isDirectory }
                     SafeDelete.deleteRecursively(failed)
@@ -181,13 +178,13 @@ object DebianRuntime {
 
             if (root.exists()) {
                 val existingMarker = readVersionMarker(root)
-                val existingRootWorks = runCatching {
+                val existingRootWorks = existingRootfsUsable(context, root)
+                if (shouldReuseRootfs(force, existingRootWorks, existingMarker == expectedVersionMarker().trim())) {
                     verifyRootfs(root)
                     prepareHome(root)
                     MiautermCommandInstaller.install(context, root)
+                    verifyRuntimeBinaries(context)
                     verifyProotStartsBash(context, root)
-                }.isSuccess
-                if (shouldReuseRootfs(force, existingRootWorks, existingMarker == expectedVersionMarker().trim())) {
                     onProgress?.invoke(92)
                     updateResolvConf(root, networkDnsServers(context), customDnsServers(context))
                     File(context.filesDir, "rootfs-original.tar.zst").delete()
@@ -271,11 +268,16 @@ object DebianRuntime {
 
     internal fun prepareHome(root: File) {
         val rootHome = File(root, "root")
+        ElfLinkerPatcher.requireContained(root, rootHome)
+        check(!ElfLinkerPatcher.isSymlink(rootHome)) {
+            "Debian /root must not be a symbolic link"
+        }
         val legacyConfig = File(rootHome, ".cortex")
         if (legacyConfig.isDirectory && !ElfLinkerPatcher.isSymlink(legacyConfig)) {
             ElfLinkerPatcher.requireContained(root, legacyConfig)
             val configDir = File(rootHome, ".config/miauterm")
             ElfLinkerPatcher.requireContained(root, configDir)
+            check(!ElfLinkerPatcher.isSymlink(configDir)) { "Debian Miauterm configuration must not be a symlink" }
             val known = legacyConfig.listFiles().orEmpty()
             configDir.mkdirs()
             known.filter { it.isFile && it.name in setOf("keys", "keys.example", "font.ttf") }.forEach { old ->
@@ -304,6 +306,7 @@ object DebianRuntime {
 
         val profileDirectory = File(root, "etc/profile.d")
         ElfLinkerPatcher.requireContained(root, profileDirectory)
+        check(!ElfLinkerPatcher.isSymlink(profileDirectory)) { "Debian /etc/profile.d must not be a symlink" }
         check(profileDirectory.isDirectory || profileDirectory.mkdirs()) {
             "Could not create the Linux login profile directory"
         }
@@ -412,15 +415,20 @@ object DebianRuntime {
     }
 
     private fun migrateManagedReadme(root: File, rootHome: File) {
+        check(!ElfLinkerPatcher.isSymlink(rootHome)) { "Debian account home must not be a symlink" }
+        ElfLinkerPatcher.requireContained(root, rootHome)
         val previous = File(root, "README.md")
+        ElfLinkerPatcher.requireContained(root, previous)
         val homeReadme = File(rootHome, "README.md")
         var destination = when {
             !homeReadme.exists() || isManagedReadme(homeReadme) -> homeReadme
             else -> File(rootHome, "Miauterm-README.md")
         }
+        ElfLinkerPatcher.requireContained(root, destination)
         var suffix = 2
         while (destination.exists() && !isManagedReadme(destination)) {
             destination = File(rootHome, "Miauterm-README-$suffix.md")
+            ElfLinkerPatcher.requireContained(root, destination)
             suffix++
         }
         runCatching {
@@ -472,7 +480,7 @@ object DebianRuntime {
 
     private fun verifyProotStartsBash(context: Context, root: File) {
         val proot = prootBinary(context).absolutePath
-        val shell = shellPath(root)
+        val shell = shellPathWithoutRepair(root)
             ?: throw IllegalStateException(
                 "Cannot verify PRoot startup: no executable shell found in ${root.absolutePath}"
             )
@@ -603,6 +611,25 @@ object DebianRuntime {
         verifyRuntimeBinaries(context)
     }.isSuccess
 
+    internal fun existingRootfsStructureUsable(root: File): Boolean = runCatching {
+        validateDebianRootfsIdentity(root)
+        check(File(root, "root").isDirectory) { "Debian /root is missing" }
+        check(shellPathWithoutRepair(root) != null) { "Debian has no executable shell" }
+        check(invalidEssentialCommand(root) == null) { "Debian commands are incomplete" }
+    }.isSuccess
+
+    internal fun existingRootfsUsable(context: Context, root: File): Boolean =
+        existingRootfsStructureUsable(root) && runCatching {
+            verifyRuntimeBinaries(context)
+            verifyProotStartsBash(context, root)
+        }.isSuccess
+
+    private fun shellPathWithoutRepair(root: File): File? =
+        listOf("usr/bin/bash", "bin/bash", "usr/bin/sh", "bin/sh")
+            .asSequence()
+            .map { File(root, it) }
+            .firstOrNull { it.isFile && it.canExecute() && isGuestElf(it) }
+
     internal fun verifyRootfs(root: File) {
         validateDebianRootfsIdentity(root)
         repairDebianUsrMergeLinks(root)
@@ -620,13 +647,6 @@ object DebianRuntime {
         check(File(root, "root").isDirectory || File(root, "root").mkdirs()) {
             "Could not prepare /root in Debian"
         }
-    }
-
-    internal fun repairUsrMergeLinks(root: File) {
-        validateDebianRootfsIdentity(root)
-        repairDebianUsrMergeLinks(root)
-        runCatching { ElfLinkerPatcher.fixAbsoluteSymlinks(root) }
-            .onFailure { Log.w(TAG, "Could not repair absolute symlinks", it) }
     }
 
     private fun validateDebianRootfsIdentity(root: File) {
@@ -732,7 +752,7 @@ object DebianRuntime {
         }
     }
 
-    internal fun shellPathForSession(root: File): File? = shellPath(root)
+    internal fun shellPathForSession(root: File): File? = shellPathWithoutRepair(root)
 
     internal fun shellProbeSummary(root: File): String =
         listOf("usr/bin/bash", "bin/bash", "usr/bin/sh", "bin/sh").joinToString("; ") { path ->
@@ -843,7 +863,6 @@ object DebianRuntime {
 
     fun shellArguments(context: Context, guestDirectory: String?, failsafe: Boolean = false, accountOverride: LinuxAccount? = null): Array<String> {
         val rootfs = Environment.getMiautermRoot(context)
-        MiautermCommandInstaller.removeLegacySu(rootfs)
         migrateManagedReadme(rootfs, File(rootfs, "root"))
         updateHostnameFile(rootfs, configuredHostname(context))
         updateAndroidHostFile(rootfs)
@@ -860,6 +879,8 @@ object DebianRuntime {
         if (ApiServer.connectionFile(context).isFile) {
             val connection = ApiServer.connectionDirectory(context)
             val target = File(rootfs, "run/miauterm-cmd")
+            ElfLinkerPatcher.requireContained(rootfs, target.parentFile)
+            ElfLinkerPatcher.requireContained(rootfs, target)
             check(!ElfLinkerPatcher.isSymlink(target)) {
                 "Debian /run/miauterm-cmd must not be a symlink"
             }
@@ -873,7 +894,9 @@ object DebianRuntime {
             args += "--bind=${connection.absolutePath}:/run/miauterm-cmd"
         }
         val accountHome = File(rootfs, account.home.removePrefix("/"))
+        ElfLinkerPatcher.requireContained(rootfs, accountHome)
         val androidDirectory = File(accountHome, "android")
+        ElfLinkerPatcher.requireContained(rootfs, androidDirectory)
         if (!failsafe && isSharedFolderAccessEnabled(context) &&
             !ElfLinkerPatcher.isSymlink(accountHome) &&
             !ElfLinkerPatcher.isSymlink(androidDirectory) &&
@@ -881,19 +904,21 @@ object DebianRuntime {
         ) {
             publicDirectory(context, AndroidEnvironment.DIRECTORY_DOWNLOADS)?.let { host ->
                 val guest = File(androidDirectory, "Download")
+                ElfLinkerPatcher.requireContained(rootfs, guest)
                 if (!ElfLinkerPatcher.isSymlink(guest) && (guest.isDirectory || guest.mkdirs())) {
                     args += "--bind=${host.absolutePath}:${account.home.trimEnd('/')}/android/Download"
                 }
             }
             publicDirectory(context, "Documents")?.let { host ->
                 val guest = File(androidDirectory, "Documents")
+                ElfLinkerPatcher.requireContained(rootfs, guest)
                 if (!ElfLinkerPatcher.isSymlink(guest) && (guest.isDirectory || guest.mkdirs())) {
                     args += "--bind=${host.absolutePath}:${account.home.trimEnd('/')}/android/Documents"
                 }
             }
         }
         val shell = account.shell.takeIf { it.startsWith("/") && File(rootfs, it.removePrefix("/")).canExecute() }
-            ?: shellPath(rootfs)?.let { "/" + it.relativeTo(rootfs).invariantSeparatorsPath }
+            ?: shellPathWithoutRepair(rootfs)?.let { "/" + it.relativeTo(rootfs).invariantSeparatorsPath }
             ?: "/bin/sh"
         if (installPortRemapLibrary(context, rootfs)) {
             args += listOf(
@@ -1345,7 +1370,7 @@ object DebianRuntime {
             "HOSTNAME=${configuredHostname(context)}",
             "MIAUTERM_HOSTNAME=${configuredHostname(context)}",
             "MIAUTERM_ANDROID_DEVICE=${Build.MANUFACTURER} ${Build.MODEL}".trim(),
-            "SHELL=${account.shell.ifBlank { shellPath(rootfs)?.let { "/" + it.relativeTo(rootfs).invariantSeparatorsPath } ?: "/bin/sh" }}",
+            "SHELL=${account.shell.ifBlank { shellPathWithoutRepair(rootfs)?.let { "/" + it.relativeTo(rootfs).invariantSeparatorsPath } ?: "/bin/sh" }}",
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "TERM=xterm-256color",
             "COLORTERM=truecolor",

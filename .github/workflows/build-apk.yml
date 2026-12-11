@@ -154,6 +154,9 @@ jobs:
   release:
     if: inputs.release_tag != ''
     needs: debug
+    concurrency:
+      group: miauterm-release-${{ inputs.release_tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -290,6 +293,7 @@ jobs:
               echo "Release $RELEASE_TAG already has assets. Re-run with overwrite_assets=true to replace them." >&2
               exit 1
             fi
+            gh release upload "$RELEASE_TAG" "${RELEASE_FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             if [ -n "$existing_assets" ]; then
               while IFS= read -r existing_asset; do
                 [ -n "$existing_asset" ] || continue
@@ -305,7 +309,6 @@ jobs:
                 fi
               done <<< "$existing_assets"
             fi
-            gh release upload "$RELEASE_TAG" "${RELEASE_FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             if [ -f "$NOTES_FILE" ]; then
               gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$NOTES_FILE" --latest --title "Miauterm $RELEASE_TAG"
             else

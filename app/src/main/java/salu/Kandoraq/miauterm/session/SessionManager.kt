@@ -51,6 +51,7 @@ class SessionManager(private val context: Context) {
     fun saveState() {
         if (restoring) return
         val target = store ?: return
+        val generation = saveGeneration.incrementAndGet()
         val snapshot: List<TerminalSession>
         val current: Int
         synchronized(sessions) {
@@ -59,7 +60,6 @@ class SessionManager(private val context: Context) {
         }
         val saved = snapshot.map { SessionStore.Saved(it.currentDirectory(), it.transcript(), it.sessionName) }
         val state = SessionStore.State(saved, current.coerceAtLeast(0))
-        val generation = saveGeneration.incrementAndGet()
         val task: () -> Unit = {
             if (generation == saveGeneration.get()) {
                 try {
@@ -122,8 +122,11 @@ class SessionManager(private val context: Context) {
         }
         if (started.isEmpty()) return false
         val current = started.indexOfFirst { it.first == state.current }.takeIf { it >= 0 } ?: 0
-        switchTo(current)
-        saveState()
+        val sessionToNotify = synchronized(sessions) {
+            currentSessionIndex = current
+            currentSession
+        }
+        notifySessionChanged(sessionToNotify)
         return true
     }
 
@@ -179,7 +182,10 @@ class SessionManager(private val context: Context) {
         session.numberProvider = { synchronized(sessions) { sessions.indexOf(session) + 1 }.coerceAtLeast(1) }
         session.onWorkingDirectoryChanged = { notifySessionChanged(session) }
         session.stopOtherSessionsBeforeRepair = {
-            snapshot().filter { it !== session }.forEach { other -> removeSession(other) }
+            snapshot().filter { it !== session }.forEach { other ->
+                removeSession(other)
+                other.awaitProcessExit(3_000)
+            }
         }
         val startTime = System.currentTimeMillis()
         session.onSessionFinished = { exitCode ->

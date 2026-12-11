@@ -9,6 +9,7 @@
     <string name="shortcut_settings" translatable="false">Settings</string>
     <string name="shortcut_settings_long" translatable="false">Open Miauterm settings</string>
     <string name="shortcut_settings_confirm">Open Miauterm settings?</string>
+    <string name="shortcut_new_session_confirm">Create a new Miauterm session?</string>
     <string name="shortcut_failsafe_confirm">Start a failsafe session with the Android system shell?</string>
     <string name="settings_title">Settings</string>
     <string name="session_selected">Selected</string>
@@ -75,6 +76,8 @@
     <!-- First start -->
     <string name="bootstrap_title">Preparing Debian</string>
     <string name="bootstrap_progress">Extracting the root filesystem</string>
+    <string name="debian_install_failed_title">Could not install Debian</string>
+    <string name="notification_permission_denied">Notifications are off. Enable them in Android settings to receive Miauterm alerts.</string>
     <string name="debian_install_failed" translatable="false">Could not install Debian. Free up storage and restart Miauterm.</string>
     <string name="debian_install_failed_details" translatable="false">Debian could not start: %1$s</string>
     <string name="debian_install_retry">Retry setup</string>

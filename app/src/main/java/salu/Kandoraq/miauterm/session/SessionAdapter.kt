@@ -35,6 +35,13 @@ class SessionAdapter(
             if (isActive) p.raised else p.bar,
             p.raisedHigh
         )
+        binding.sessionItemRoot.contentDescription = if (isActive) "${binding.sessionLabelText.text}, selected" else binding.sessionLabelText.text
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            binding.sessionItemRoot.stateDescription = if (isActive) holder.itemView.context.getString(salu.Kandoraq.Miauterm.R.string.session_selected) else ""
+        }
+        binding.btnSessionClose.isFocusable = true
+        binding.btnSessionClose.isClickable = true
+        binding.btnSessionClose.background = Chrome.flatPressable(p.bg, p.raisedHigh)
         binding.sessionCursor.visibility = if (isActive) View.VISIBLE else View.INVISIBLE
         binding.sessionCursor.setBackgroundColor(p.accent)
         binding.sessionLabelText.setTextColor(if (isActive) p.text else p.textDim)

@@ -32,8 +32,8 @@ android {
         minSdk = 29
 
         targetSdk = 36
-        versionCode = 30020
-        versionName = "0.2.0"
+        versionCode = 30021
+        versionName = "0.2.1"
     }
 
     flavorDimensions += "abi"

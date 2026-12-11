@@ -50,6 +50,9 @@ class SessionTabsView @JvmOverloads constructor(
         addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 
         newButton.setImageResource(R.drawable.ic_add)
+        newButton.isFocusable = true
+        newButton.isClickable = true
+        newButton.background = Chrome.flatPressable(Chrome.palette.bar, Chrome.palette.raisedHigh)
         newButton.scaleType = ImageView.ScaleType.FIT_CENTER
         newButton.setPadding(dp(12), dp(12), dp(12), dp(12))
         newButton.contentDescription = context.getString(R.string.drawer_new_session)
@@ -126,8 +129,9 @@ class SessionTabsView @JvmOverloads constructor(
             isClickable = true
             isFocusable = true
             contentDescription = tab.title
-            if (isActive && android.os.Build.VERSION.SDK_INT >= 30) {
-                stateDescription = context.getString(R.string.session_selected)
+            contentDescription = if (isActive) "${tab.title}, selected" else tab.title
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                stateDescription = if (isActive) context.getString(R.string.session_selected) else ""
             }
             setOnClickListener {
                 if (index != active) it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

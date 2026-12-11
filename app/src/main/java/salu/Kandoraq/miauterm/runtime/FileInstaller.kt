@@ -25,14 +25,14 @@ internal object FileInstaller {
         try {
             // CREATE_NEW is the NIO spelling of O_CREAT|O_EXCL: a pre-planted
             // symlink at the random tmp path fails instead of being followed.
-            java.nio.file.Files.newOutputStream(
+            java.nio.channels.FileChannel.open(
                 tmp.toPath(),
                 java.nio.file.StandardOpenOption.CREATE_NEW,
                 java.nio.file.StandardOpenOption.WRITE
-            ).use { stream ->
-                stream.write(bytes)
-                stream.flush()
-                if (stream is java.io.FileOutputStream) stream.fd.sync()
+            ).use { channel ->
+                val buffer = java.nio.ByteBuffer.wrap(bytes)
+                while (buffer.hasRemaining()) channel.write(buffer)
+                channel.force(true)
             }
             if (!chmod(tmp, mode)) throw IOException("could not set permissions on ${tmp.path}")
             if (!ElfLinkerPatcher.atomicReplace(tmp, file)) {

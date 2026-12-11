@@ -45,6 +45,7 @@ class TerminalEmulator(
         const val MAX_OSC52_CHARS = 350_000
         const val MAX_OSC52_BYTES = 256 * 1024
         const val MAX_LINK_CHARS = 2048
+        const val MAX_PENDING_CALLBACKS = 4096
 
         const val SYNC_UPDATE_TIMEOUT_MS = 150L
     }
@@ -64,17 +65,31 @@ class TerminalEmulator(
     var onSendResponse: ((String) -> Unit)? = null
 
     private val pendingCallbacks = ArrayList<() -> Unit>()
+    private val callbackFlushLock = ReentrantLock()
+
+    private fun enqueueCallback(action: () -> Unit) {
+        if (pendingCallbacks.size >= MAX_PENDING_CALLBACKS) {
+            android.util.Log.w("TerminalEmulator", "Dropping terminal callback after reaching the per-chunk limit")
+            return
+        }
+        pendingCallbacks.add(action)
+    }
 
     private fun queueResponse(text: String) {
         val callback = onSendResponse ?: return
-        pendingCallbacks.add { callback(text) }
+        enqueueCallback { callback(text) }
     }
 
-    private fun flushPendingCallbacks() {
-        if (pendingCallbacks.isEmpty()) return
-        val pending = ArrayList(pendingCallbacks)
-        pendingCallbacks.clear()
-        for (action in pending) action()
+    private fun flushPendingCallbacks() = callbackFlushLock.withLock {
+        val pending = lock.withLock {
+            if (pendingCallbacks.isEmpty()) return@withLock emptyList()
+            ArrayList(pendingCallbacks).also { pendingCallbacks.clear() }
+        }
+        pending.forEach { action ->
+            runCatching(action).onFailure {
+                android.util.Log.w("TerminalEmulator", "Terminal callback failed", it)
+            }
+        }
     }
     @Volatile
     var isApplicationCursorKeys = false
@@ -222,11 +237,12 @@ class TerminalEmulator(
 
     fun processInput(bytes: ByteArray, offset: Int, length: Int) {
         if (length <= 0 || offset < 0 || offset + length > bytes.size) return
-        lock.withLock {
-            syncFrameEnded = false
-            var pos = offset
-            val end = offset + length
-            while (pos < end) {
+        try {
+            lock.withLock {
+                syncFrameEnded = false
+                var pos = offset
+                val end = offset + length
+                while (pos < end) {
                 val toPut = minOf(end - pos, utf8ByteBuffer.remaining())
                 if (toPut <= 0) {
                     utf8ByteBuffer.clear()
@@ -266,11 +282,15 @@ class TerminalEmulator(
                 }
                 charBuffer.position(charBuffer.limit())
 
-                utf8ByteBuffer.compact()
+                    utf8ByteBuffer.compact()
+                }
+            }
+        } finally {
+            flushPendingCallbacks()
+            runCatching { onScreenUpdate?.invoke() }.onFailure {
+                android.util.Log.w("TerminalEmulator", "Terminal screen callback failed", it)
             }
         }
-        flushPendingCallbacks()
-        onScreenUpdate?.invoke()
     }
 
     private fun processChar(c: Char) {
@@ -371,7 +391,7 @@ class TerminalEmulator(
             }
             '\u0007' -> {
                 val callback = onBell
-                if (callback != null) pendingCallbacks.add { callback() }
+                if (callback != null) enqueueCallback { callback() }
             }
             '\u000e' -> activeCharsetSet = 1
             '\u000f' -> activeCharsetSet = 0
@@ -817,94 +837,83 @@ class TerminalEmulator(
 
         var i = 0
         while (i < csiParams.size) {
-            when (val code = csiParams[i]) {
+            val code = csiParams[i]
+            val hasColonGroup = csiParamColon.getOrElse(i) { false }
+            when (code) {
                 0 -> {
                     buffer.currentFg = TerminalColor.DEFAULT_FG
                     buffer.currentBg = TerminalColor.DEFAULT_BG
                     buffer.currentStyle = 0
                 }
                 1 -> buffer.currentStyle = (buffer.currentStyle.toInt() or 1).toByte()
-                4 -> buffer.currentStyle = (buffer.currentStyle.toInt() or 2).toByte()
+                4 -> {
+                    if (hasColonGroup) {
+                        val end = colonGroupEnd(i)
+                        val underlineKind = csiParams.getOrElse(i + 1) { 1 }
+                        buffer.currentStyle = if (underlineKind == 0) {
+                            (buffer.currentStyle.toInt() and 2.inv()).toByte()
+                        } else {
+                            (buffer.currentStyle.toInt() or 2).toByte()
+                        }
+                        i = end
+                    } else {
+                        buffer.currentStyle = (buffer.currentStyle.toInt() or 2).toByte()
+                    }
+                }
                 7 -> buffer.currentStyle = (buffer.currentStyle.toInt() or 4).toByte()
                 22 -> buffer.currentStyle = (buffer.currentStyle.toInt() and 1.inv()).toByte()
                 24 -> buffer.currentStyle = (buffer.currentStyle.toInt() and 2.inv()).toByte()
                 27 -> buffer.currentStyle = (buffer.currentStyle.toInt() and 4.inv()).toByte()
                 in 30..37 -> buffer.currentFg = TerminalColor.ANSI_COLORS[code - 30]
-                38 -> {
-                    val colon = i + 1 < csiParams.size && csiParamColon.getOrElse(i + 1) { false }
-                    if (colon && csiParams[i + 1] == 2) {
-                        var j = i + 2
-                        val values = ArrayList<Int>()
-                        while (j < csiParams.size && csiParamColon.getOrElse(j) { false }) {
-                            values += csiParams[j]
-                            j++
+                38, 48 -> {
+                    if (hasColonGroup) {
+                        val end = colonGroupEnd(i)
+                        if (csiParams.getOrElse(i + 1) { -1 } == 2) {
+                            val values = (i + 2..end).mapNotNull(csiParams::getOrNull)
+                            val rgb = if (values.size >= 4 && values[0] == 0) values.takeLast(3) else values.take(3)
+                            if (rgb.size == 3) {
+                                val color = Color.rgb(
+                                    rgb[0].coerceIn(0, 255),
+                                    rgb[1].coerceIn(0, 255),
+                                    rgb[2].coerceIn(0, 255)
+                                )
+                                if (code == 38) buffer.currentFg = color else buffer.currentBg = color
+                            }
+                        } else if (csiParams.getOrElse(i + 1) { -1 } == 5 && i + 2 <= end) {
+                            val color = TerminalColor.COLOR_PALETTE[csiParams[i + 2].coerceIn(0, 255)]
+                            if (code == 38) buffer.currentFg = color else buffer.currentBg = color
                         }
-                        val rgb = if (values.size >= 4 && values[0] == 0) values.takeLast(3) else values.take(3)
-                        if (rgb.size == 3) {
-                            buffer.currentFg = Color.rgb(
-                                rgb[0].coerceIn(0, 255),
-                                rgb[1].coerceIn(0, 255),
-                                rgb[2].coerceIn(0, 255)
-                            )
-                            i = j - 1
-                        }
+                        i = end
                     } else if (i + 2 < csiParams.size && csiParams[i + 1] == 5) {
                         val colorIdx = csiParams[i + 2].coerceIn(0, 255)
-                        buffer.currentFg = TerminalColor.COLOR_PALETTE[colorIdx]
+                        val color = TerminalColor.COLOR_PALETTE[colorIdx]
+                        if (code == 38) buffer.currentFg = color else buffer.currentBg = color
                         i += 2
                     } else if (i + 4 < csiParams.size && csiParams[i + 1] == 2) {
-                        val r = csiParams[i + 2].coerceIn(0, 255)
-                        val g = csiParams[i + 3].coerceIn(0, 255)
-                        val b = csiParams[i + 4].coerceIn(0, 255)
-                        buffer.currentFg = Color.rgb(r, g, b)
+                        val color = Color.rgb(
+                            csiParams[i + 2].coerceIn(0, 255),
+                            csiParams[i + 3].coerceIn(0, 255),
+                            csiParams[i + 4].coerceIn(0, 255)
+                        )
+                        if (code == 38) buffer.currentFg = color else buffer.currentBg = color
                         i += 4
                     }
                 }
                 39 -> buffer.currentFg = TerminalColor.DEFAULT_FG
                 in 40..47 -> buffer.currentBg = TerminalColor.ANSI_COLORS[code - 40]
-                48 -> {
-                    val colon = i + 1 < csiParams.size && csiParamColon.getOrElse(i + 1) { false }
-                    if (colon && csiParams[i + 1] == 2) {
-                        var j = i + 2
-                        val values = ArrayList<Int>()
-                        while (j < csiParams.size && csiParamColon.getOrElse(j) { false }) {
-                            values += csiParams[j]
-                            j++
-                        }
-                        val rgb = if (values.size >= 4 && values[0] == 0) values.takeLast(3) else values.take(3)
-                        if (rgb.size == 3) {
-                            buffer.currentBg = Color.rgb(
-                                rgb[0].coerceIn(0, 255),
-                                rgb[1].coerceIn(0, 255),
-                                rgb[2].coerceIn(0, 255)
-                            )
-                            i = j - 1
-                        }
-                    } else if (i + 2 < csiParams.size && csiParams[i + 1] == 5) {
-                        val colorIdx = csiParams[i + 2].coerceIn(0, 255)
-                        buffer.currentBg = TerminalColor.COLOR_PALETTE[colorIdx]
-                        i += 2
-                    } else if (i + 4 < csiParams.size && csiParams[i + 1] == 2) {
-                        val r = csiParams[i + 2].coerceIn(0, 255)
-                        val g = csiParams[i + 3].coerceIn(0, 255)
-                        val b = csiParams[i + 4].coerceIn(0, 255)
-                        buffer.currentBg = Color.rgb(r, g, b)
-                        i += 4
-                    }
-                }
                 49 -> buffer.currentBg = TerminalColor.DEFAULT_BG
                 in 90..97 -> buffer.currentFg = TerminalColor.ANSI_COLORS[code - 90 + 8]
                 in 100..107 -> buffer.currentBg = TerminalColor.ANSI_COLORS[code - 100 + 8]
-                else -> {
-                    if (i + 1 < csiParams.size && csiParamColon.getOrElse(i + 1) { false }) {
-                        var j = i + 1
-                        while (j < csiParams.size && csiParamColon.getOrElse(j) { false }) j++
-                        i = j - 1
-                    }
-                }
+                else -> if (hasColonGroup) i = colonGroupEnd(i)
             }
             i++
         }
+    }
+
+    private fun colonGroupEnd(parameterIndex: Int): Int {
+        var end = parameterIndex + 1
+        while (end < csiParams.size && csiParamColon.getOrElse(end) { false }) end++
+        return end
     }
 
     private fun handleOsc(c: Char) {
@@ -952,7 +961,7 @@ class TerminalEmulator(
         when (full.substring(0, sep)) {
             "0", "2" -> if (!overflow) {
                 val callback = onTitleChange
-                if (callback != null) pendingCallbacks.add { callback(arg) }
+                if (callback != null) enqueueCallback { callback(arg) }
             }
             "7" -> if (!overflow) {
                 val raw = if (arg.startsWith("file://")) arg.removePrefix("file://") else arg
@@ -960,7 +969,7 @@ class TerminalEmulator(
                 val decoded = runCatching { URLDecoder.decode(path.replace("+", "%2B"), "UTF-8") }.getOrDefault(path)
                 if (decoded.startsWith("/")) {
                     val callback = onWorkingDirectory
-                    if (callback != null) pendingCallbacks.add { callback(decoded) }
+                    if (callback != null) enqueueCallback { callback(decoded) }
                 }
             }
 
@@ -993,7 +1002,7 @@ class TerminalEmulator(
         val callback = onClipboardSet
         if (callback != null) {
             val text = String(bytes, StandardCharsets.UTF_8)
-            pendingCallbacks.add { callback(text) }
+            enqueueCallback { callback(text) }
         }
     }
 
@@ -1009,7 +1018,7 @@ class TerminalEmulator(
                     val callback = onCommandFinished
                     if (callback != null) {
                         val duration = (monotonicMs() - start).coerceAtLeast(0L)
-                        pendingCallbacks.add { callback(duration, exit) }
+                        enqueueCallback { callback(duration, exit) }
                     }
                 }
             }

@@ -45,7 +45,8 @@ internal class SettingsStyle(private val fragment: PreferenceFragmentCompat) {
 
         view.minimumHeight = 0
         if (!hasSummary && !hasIcon) {
-            view.background = Chrome.flatPressable(p.bg, p.bg)
+            view.background = Chrome.flatPressable(p.bg, p.raisedHigh)
+            view.isFocusable = true
             title?.setTextColor(p.textDim)
             title?.textSize = 12f
             title?.setTypeface(mediumTypeface)

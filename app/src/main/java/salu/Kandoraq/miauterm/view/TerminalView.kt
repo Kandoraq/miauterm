@@ -586,6 +586,10 @@ class TerminalView @JvmOverloads constructor(
 
             val historySize = session?.emulator?.buffer?.history?.size ?: 0
             if (historySize == 0 && scrollOffset == 0) return false
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                val lines = if (velocityY > 0) 1 else -1
+                return dispatchScrollOrFling(lines, e2.x, e2.y)
+            }
 
             scroller.abortAnimation()
             removeCallbacks(flingRunnable)

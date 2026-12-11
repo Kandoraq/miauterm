@@ -31,6 +31,7 @@ import salu.Kandoraq.Miauterm.databinding.ActivityMainBinding
 import salu.Kandoraq.miauterm.runtime.DebianRuntime
 import salu.Kandoraq.miauterm.runtime.Environment
 import salu.Kandoraq.miauterm.runtime.MiautermCommandInstaller
+import salu.Kandoraq.miauterm.runtime.RootfsAccess
 import salu.Kandoraq.miauterm.service.MiautermService
 import salu.Kandoraq.miauterm.session.SessionAdapter
 import salu.Kandoraq.miauterm.session.SessionManager
@@ -124,7 +125,11 @@ class MainActivity : AppCompatActivity() {
 
     private val notificationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {}
+    ) { granted ->
+        if (!granted) {
+            android.widget.Toast.makeText(this, R.string.notification_permission_denied, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,11 +144,7 @@ class MainActivity : AppCompatActivity() {
         ) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
         }
-        when (val shortcut = parseShortcutAction(intent)) {
-            SHORTCUT_NEW_SESSION -> shortcutNewSession = true
-            null -> Unit
-            else -> pendingShortcutAction = shortcut
-        }
+        pendingShortcutAction = parseShortcutAction(intent)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         val drawerPadding = (8 * resources.displayMetrics.density).toInt()
@@ -319,6 +320,7 @@ class MainActivity : AppCompatActivity() {
     private fun confirmShortcut(action: String) {
         val message = when (action) {
             SHORTCUT_SETTINGS -> R.string.shortcut_settings_confirm
+            SHORTCUT_NEW_SESSION -> R.string.shortcut_new_session_confirm
             else -> R.string.shortcut_failsafe_confirm
         }
         AlertDialog.Builder(this)
@@ -328,6 +330,10 @@ class MainActivity : AppCompatActivity() {
                     SHORTCUT_SETTINGS -> {
                         startActivity(Intent(this, SettingsActivity::class.java))
                         finish()
+                    }
+                    SHORTCUT_NEW_SESSION -> {
+                        shortcutNewSession = true
+                        startAfterPreferences()
                     }
                     else -> {
                         pendingFailsafeSession = true
@@ -399,13 +405,13 @@ class MainActivity : AppCompatActivity() {
                             val message = if (detail.isNullOrBlank()) activity.getString(R.string.debian_install_failed)
                             else activity.getString(R.string.debian_install_failed_details, detail)
                             AlertDialog.Builder(activity)
-                                .setTitle(R.string.debian_reinstall_confirm_title)
+                                .setTitle(R.string.debian_install_failed_title)
                                 .setMessage(message)
                                 .setPositiveButton(R.string.debian_install_retry) { _, _ ->
                                     activity.startAfterPreferences()
                                 }
                                 .setNegativeButton(android.R.string.cancel, null)
-                                .show()
+                                .showInChrome()
                         }
                     }
                     if (success) {
@@ -559,11 +565,15 @@ class MainActivity : AppCompatActivity() {
             extraKeysExecutor.execute {
                 val result = runCatching {
                     extraKeysConfig.setHome(home)
-                    if (DebianRuntime.isInstalled(app)) {
-                        runCatching { MiautermCommandInstaller.install(app, Environment.getMiautermRoot(app)) }
-                            .onFailure { android.util.Log.e("MainActivity", "Could not update miauterm-cmd in Debian", it) }
-                        runCatching { extraKeysConfig.ensureConfigFile() }
-                            .onFailure { android.util.Log.e("MainActivity", "Could not create the default extra-keys file", it) }
+                    if (DebianRuntime.isInstalled(app) && RootfsAccess.acquireShared(30_000)) {
+                        try {
+                            runCatching { MiautermCommandInstaller.install(app, Environment.getMiautermRoot(app)) }
+                                .onFailure { android.util.Log.e("MainActivity", "Could not update miauterm-cmd in Debian", it) }
+                            runCatching { extraKeysConfig.ensureConfigFile() }
+                                .onFailure { android.util.Log.e("MainActivity", "Could not create the default extra-keys file", it) }
+                        } finally {
+                            RootfsAccess.releaseShared()
+                        }
                     }
                     if (watch) {
                         extraKeysConfig.watch {
@@ -720,13 +730,14 @@ class MainActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed) return false
         val confirmed = java.util.concurrent.atomic.AtomicBoolean(false)
         val latch = java.util.concurrent.CountDownLatch(1)
+        val dialogRef = java.util.concurrent.atomic.AtomicReference<AlertDialog?>(null)
         runOnUiThread {
             if (isFinishing || isDestroyed) {
                 latch.countDown()
                 return@runOnUiThread
             }
             try {
-                AlertDialog.Builder(this)
+                val dialog = AlertDialog.Builder(this)
                     .setTitle(R.string.debian_reinstall_confirm_title)
                     .setMessage(R.string.debian_reinstall_confirm_message)
                     .setNegativeButton(android.R.string.cancel) { _, _ -> latch.countDown() }
@@ -736,14 +747,23 @@ class MainActivity : AppCompatActivity() {
                     }
                     .setOnCancelListener { latch.countDown() }
                     .setOnDismissListener { latch.countDown() }
-                    .show()
+                    .create()
+                ChromeDialog.style(dialog)
+                dialogRef.set(dialog)
+                dialog.show()
             } catch (e: Exception) {
                 android.util.Log.w("MainActivity", "Could not show rootfs confirmation", e)
                 latch.countDown()
             }
         }
-        if (!latch.await(120, java.util.concurrent.TimeUnit.SECONDS)) return false
-        return confirmed.get()
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(120)
+        while (true) {
+            if (latch.await(100, java.util.concurrent.TimeUnit.MILLISECONDS)) return confirmed.get()
+            if (bootstrapCancelFlag?.get() == true || System.nanoTime() >= deadline) {
+                runOnUiThread { dialogRef.getAndSet(null)?.dismiss() }
+                return false
+            }
+        }
     }
 
     private fun restoreOrCreateSession() {

@@ -20,6 +20,46 @@ class DebianRuntimeRootfsTest {
     }
 
     @Test
+    fun existingRootfsProbeDoesNotMigrateOrDeleteLegacyFiles() {
+        val root = createValidRootfs()
+        try {
+            val extra = File(root, "root/.cortex/extra.txt")
+            extra.parentFile!!.mkdirs()
+            extra.writeText("keep until confirmed")
+
+            assertTrue(DebianRuntime.existingRootfsStructureUsable(root))
+            assertTrue(extra.isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun prepareHomeRejectsAnEscapingRootHomeSymlinkBeforeTouchingItsContents() {
+        val root = createValidRootfs()
+        val outside = createValidRootfs()
+        try {
+            val home = File(root, "root")
+            home.deleteRecursively()
+            java.nio.file.Files.createSymbolicLink(home.toPath(), outside.toPath())
+            val sentinel = File(outside, "root/android/keep.txt")
+            sentinel.parentFile!!.mkdirs()
+            sentinel.writeText("keep")
+
+            try {
+                DebianRuntime.prepareHome(root)
+                fail("An /root symlink escaping Debian must be rejected")
+            } catch (_: IllegalArgumentException) {
+            } catch (_: IllegalStateException) {
+            }
+            assertTrue(sentinel.isFile)
+        } finally {
+            root.deleteRecursively()
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
     fun forcedResetDoesNotReuseAHealthyMatchingRootfs() {
         assertFalse(DebianRuntime.shouldReuseRootfs(force = true, rootfsWorks = true, versionMatches = true))
     }

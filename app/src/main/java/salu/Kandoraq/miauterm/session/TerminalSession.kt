@@ -45,7 +45,7 @@ class TerminalSession(
         private set
 
     @Volatile
-    var isStarting = false
+    var isStarting = true
         private set
 
     private val startLatch = CountDownLatch(1)
@@ -124,6 +124,7 @@ class TerminalSession(
         if (isRunning || destroyed.get() || !starting.compareAndSet(false, true)) return
         isStarting = true
         var stage = "preparing session"
+        var retryPending = false
         try {
             val shell: String
             val args: Array<String>
@@ -143,20 +144,7 @@ class TerminalSession(
                     throw IllegalStateException("Another Debian operation is in progress; try again in a moment")
                 }
                 sharedAccessHeld.set(true)
-                if (root.isDirectory) {
-                    stage = "checking Debian usr-merge links"
-                    DebianRuntime.repairUsrMergeLinks(root)
-                    DebianRuntime.recordRuntimeEvent(
-                        context,
-                        "Debian usr-merge links checked: /bin -> usr/bin, /sbin -> usr/sbin, /lib -> usr/lib"
-                    )
-                }
-                var shellPath = DebianRuntime.shellPathForSession(root)
-                if (shellPath == null) {
-                    DebianRuntime.recordRuntimeEvent(context, "Shell path missing; validating and repairing Debian usr-merge links")
-                    runCatching { DebianRuntime.verifyRootfs(root) }
-                    shellPath = DebianRuntime.shellPathForSession(root)
-                }
+                val shellPath = DebianRuntime.shellPathForSession(root)
                 val account = requestedAccountName?.let { DebianRuntime.accountByName(root, it) }
                     ?: if (requestedAccountName == null) DebianRuntime.selectedAccount(context, root)
                     else throw IllegalArgumentException("Linux account '$requestedAccountName' is not available")
@@ -192,11 +180,14 @@ class TerminalSession(
                                         ?: "No executable shell after repair. ${DebianRuntime.shellProbeSummary(root)}"
                                     DebianRuntime.recordRuntimeEvent(context, "Automatic Debian rootfs repair failed: $detail")
                                     showStartupFailure("Automatic Debian repair failed: $detail\nOpen Settings > Linux system to retry.")
+                                    isStarting = false
+                                    startLatch.countDown()
                                 }
                             } finally {
                                 rootfsRecoveryStarted.set(false)
                             }
                         }
+                        retryPending = true
                         return
                     }
                     val detail = "No valid executable ${GuestArch.current.displayName} Debian shell was found under ${root.absolutePath}. " +
@@ -337,8 +328,10 @@ class TerminalSession(
             showStartupFailure(message)
         } finally {
             starting.set(false)
-            isStarting = false
-            startLatch.countDown()
+            if (!retryPending) {
+                isStarting = false
+                startLatch.countDown()
+            }
             if (!isRunning) {
                 runCatching {
                     if (sharedAccessHeld.compareAndSet(true, false)) {
@@ -379,7 +372,13 @@ class TerminalSession(
         if (!isRunning && !isStarting) return
         try {
             writeExecutor.execute {
-                if (isStarting) awaitStart(10_000)
+                if (isStarting && !awaitStart(10_000)) {
+                    val dropped = runCatching { droppedWrites.incrementAndGet() }.getOrDefault(1L)
+                    if (dropped == 1L || dropped % 1000L == 0L) {
+                        Log.w(tag, "PTY writes timed out during session startup; dropped $dropped writes")
+                    }
+                    return@execute
+                }
                 if (!isRunning) return@execute
                 try {
                     ptyProcess?.outputStream?.let { os ->
@@ -430,30 +429,34 @@ class TerminalSession(
     }
 
     fun destroy() {
-        runCatching { destroyed.set(true) }
+        destroyed.set(true)
         isRunning = false
-        runCatching {
-            if (sharedAccessHeld.compareAndSet(true, false)) {
-                RootfsAccess.releaseShared()
-            }
-        }
+        isStarting = false
+        startLatch.countDown()
         writeExecutor.shutdownNow()
-        ptyProcess?.destroy()
-        val reader = readerThread ?: return
-        if (reader === Thread.currentThread()) return
-        val interruptAndJoin = {
+        val process = ptyProcess
+        process?.destroy()
+        val reader = readerThread
+        val finishDestroy = {
             try {
-                reader.interrupt()
-                reader.join(1000)
+                if (process != null) process.waitFor(2_000)
+                if (reader != null && reader !== Thread.currentThread()) {
+                    reader.interrupt()
+                    reader.join(1_000)
+                }
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             } catch (_: Exception) {
+            } finally {
+                if (sharedAccessHeld.compareAndSet(true, false)) {
+                    RootfsAccess.releaseShared()
+                }
             }
         }
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            thread(start = true, name = "Miauterm-PtyDestroy") { interruptAndJoin() }
+            thread(start = true, name = "Miauterm-PtyDestroy") { finishDestroy() }
         } else {
-            interruptAndJoin()
+            finishDestroy()
         }
     }
 }
