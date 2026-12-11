@@ -446,7 +446,7 @@ object DebianRuntime {
             java.nio.file.StandardOpenOption.READ,
             java.nio.file.LinkOption.NOFOLLOW_LINKS
         )
-        java.nio.channels.FileChannel.open(file.toPath(), *options).use { channel ->
+        return java.nio.channels.FileChannel.open(file.toPath(), *options).use { channel ->
             check(channel.size() in 0..MAX_LEGACY_CONFIG_FILE_BYTES.toLong()) { "Legacy configuration is too large" }
             val output = java.io.ByteArrayOutputStream(channel.size().toInt())
             val buffer = java.nio.ByteBuffer.allocate(8192)
