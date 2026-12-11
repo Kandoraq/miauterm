@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.RejectedExecutionException
 import java.nio.file.Files
 import java.io.File
+import salu.Kandoraq.miauterm.runtime.RootfsAccess
 
 class TerminalSessionTest {
 
@@ -56,6 +57,18 @@ class TerminalSessionTest {
         assertEquals("/home/user", session.checkedGuestDirectory(root, "/escape", "/home/user"))
         assertEquals("/home/user", session.checkedGuestDirectory(root, "/home/user", "/home/user"))
         assertTrue(home.isDirectory)
+    }
+
+    @Test
+    fun terminalExitReleasesTheSharedRootfsGate() {
+        val session = allocateWithoutConstructor()
+        assertTrue(RootfsAccess.acquireShared(1_000))
+        setField(session, "sharedAccessHeld", AtomicBoolean(true))
+
+        session.releaseRootfsSharedAccess()
+
+        assertTrue("A backup or reset must proceed after a session exits", RootfsAccess.acquireExclusive(1_000))
+        RootfsAccess.releaseExclusive()
     }
 
     @Test

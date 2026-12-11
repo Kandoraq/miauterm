@@ -50,6 +50,12 @@ class TerminalSession(
 
     private val startLatch = CountDownLatch(1)
 
+    internal fun releaseRootfsSharedAccess() {
+        if (sharedAccessHeld.compareAndSet(true, false)) {
+            RootfsAccess.releaseShared()
+        }
+    }
+
     fun awaitStart(timeoutMs: Long): Boolean {
         return try {
             startLatch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -327,6 +333,7 @@ class TerminalSession(
                         val bytes = msg.toByteArray(Charsets.UTF_8)
                         runCatching { emulator.processInput(bytes, 0, bytes.size) }
                     }
+                    releaseRootfsSharedAccess()
                     onSessionFinished?.invoke(code)
                 }
             }
@@ -346,13 +353,7 @@ class TerminalSession(
                 isStarting = false
                 startLatch.countDown()
             }
-            if (!isRunning) {
-                runCatching {
-                    if (sharedAccessHeld.compareAndSet(true, false)) {
-                        RootfsAccess.releaseShared()
-                    }
-                }
-            }
+            if (!isRunning) releaseRootfsSharedAccess()
         }
     }
 
@@ -462,9 +463,7 @@ class TerminalSession(
                 Thread.currentThread().interrupt()
             } catch (_: Exception) {
             } finally {
-                if (sharedAccessHeld.compareAndSet(true, false)) {
-                    RootfsAccess.releaseShared()
-                }
+                releaseRootfsSharedAccess()
             }
         }
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
