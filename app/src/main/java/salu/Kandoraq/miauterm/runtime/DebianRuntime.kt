@@ -442,26 +442,25 @@ object DebianRuntime {
     }
 
     private fun readRegularFileNoFollow(file: File): ByteArray {
-        val descriptor = android.system.Os.open(
-            file.absolutePath,
-            android.system.OsConstants.O_RDONLY or android.system.OsConstants.O_NOFOLLOW,
-            0
+        val options = arrayOf<java.nio.file.OpenOption>(
+            java.nio.file.StandardOpenOption.READ,
+            java.nio.file.LinkOption.NOFOLLOW_LINKS
         )
-        return try {
-            val stat = android.system.Os.fstat(descriptor)
-            check(android.system.OsConstants.S_ISREG(stat.st_mode)) { "Legacy configuration is not a regular file" }
-            check(stat.st_size in 0..MAX_LEGACY_CONFIG_FILE_BYTES.toLong()) { "Legacy configuration is too large" }
-            val output = java.io.ByteArrayOutputStream(stat.st_size.toInt())
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = android.system.Os.read(descriptor, buffer, 0, buffer.size)
-                if (count <= 0) break
-                check(output.size() + count <= MAX_LEGACY_CONFIG_FILE_BYTES) { "Legacy configuration is too large" }
-                output.write(buffer, 0, count)
+        java.nio.channels.FileChannel.open(file.toPath(), *options).use { channel ->
+            check(channel.size() in 0..MAX_LEGACY_CONFIG_FILE_BYTES.toLong()) { "Legacy configuration is too large" }
+            val output = java.io.ByteArrayOutputStream(channel.size().toInt())
+            val buffer = java.nio.ByteBuffer.allocate(8192)
+            while (channel.read(buffer) > 0) {
+                buffer.flip()
+                check(output.size() + buffer.remaining() <= MAX_LEGACY_CONFIG_FILE_BYTES) {
+                    "Legacy configuration is too large"
+                }
+                val bytes = ByteArray(buffer.remaining())
+                buffer.get(bytes)
+                output.write(bytes)
+                buffer.clear()
             }
             output.toByteArray()
-        } finally {
-            android.system.Os.close(descriptor)
         }
     }
 
