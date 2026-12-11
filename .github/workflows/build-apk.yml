@@ -33,7 +33,14 @@ jobs:
           fetch-tags: true
           persist-credentials: false
       - name: Install rootfs test tools
-        run: sudo apt-get update && sudo apt-get install -y zstd
+        run: |
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update \
+              -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" \
+              -o Dir::Etc::sourceparts="-" \
+              -o APT::Get::List-Cleanup="0"
+            sudo apt-get install -y zstd
+          fi
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64,arm
@@ -170,7 +177,14 @@ jobs:
           fetch-tags: true
           persist-credentials: false
       - name: Install rootfs test tools
-        run: sudo apt-get update && sudo apt-get install -y zstd
+        run: |
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update \
+              -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" \
+              -o Dir::Etc::sourceparts="-" \
+              -o APT::Get::List-Cleanup="0"
+            sudo apt-get install -y zstd
+          fi
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64,arm
